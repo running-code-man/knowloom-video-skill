@@ -1,0 +1,4 @@
+interface:
+  display_name: "Knowloom · 知织科普"
+  short_description: "一句话点题，自动扩写知识教案，生成多种风格的教学类视频；可自由多次编辑教案以及灵活切换视频画风风格"
+  default_prompt: "用 $knowloom-video-skill 给小学三年级做一条电路科普，不指定风格。"

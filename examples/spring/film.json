@@ -1,0 +1,22 @@
+{
+  "title": "八千岁为春",
+  "cover_line": "活到八十岁，春天才过了百分之一",
+  "description": "假如你活到八十岁，你的一生，只够一棵树过完百分之一的春天。跟着《庄子·逍遥游》，从朝菌、夏蝉走到上古的大椿。你会用什么，丈量自己的一生？",
+  "bpm": 90,
+  "style": "silk",
+  "shots": [
+    {"say":"你活了八十年。","text":"你活了八十年","key":"八十年","world":"tree","fx":"rev","key_at":0.78},
+    {"say":"这棵树的春天才过了百分之一。","text":"这棵树的春天，才过了百分之一","key":"百分之一","world":"tree","key_at":2.28},
+    {"say":"在庄子的逍遥游里，","text":"在庄子的《逍遥游》里","key":"逍遥游","world":"roots","fx":"whoosh","key_at":1.14},
+    {"say":"树下有一种朝生暮死的菌。","text":"树下有一种朝生暮死的菌","key":"朝生暮死","world":"fungi","fx":"click","key_at":1.44},
+    {"say":"它的易生，等不到宜次月圆月缺。","text":"它的一生，等不到一次月圆月缺","key":"月圆月缺","world":"fungi","key_at":2.1},
+    {"say":"再往上，蝉在枝头鸣叫。","text":"再往上，蝉在枝头鸣叫","key":"蝉","world":"cicada","fx":"whoosh","key_at":0.9},
+    {"say":"它听过雷雨 却没见过四季轮回。","text":"它听过雷雨，却没见过四季轮回","key":"四季轮回","world":"cicada","key_at":2.58},
+    {"say":"我们比它们活得久。","text":"我们比它们活得久","key":"我们","world":"city","fx":"hit","key_at":0.06},
+    {"say":"可把一百段八十岁的人生，","text":"可把一百段八十岁的人生","key":"一百段","world":"city","count":true,"key_at":0.54},
+    {"say":"首尾相接，","text":"首尾相接","key":"相接","world":"city","count":true,"fx":"click","key_at":0.6},
+    {"say":"才刚好够这棵大树过完一个春天。","text":"才刚好够这棵大树，过完一个春天","key":"一个春天","world":"crown","fx":"whoosh","key_at":2.64},
+    {"say":"上古有大椿者。","text":"上古有大椿者","key":"大椿","world":"crown","fx":"rev","key_at":0.96},
+    {"say":"以八千岁维春。","text":"以八千岁为春","key":"八千岁","world":"end","fx":"hit","key_at":0.18}
+  ]
+}

@@ -1,0 +1,37 @@
+{
+  "title": "一棵树的春天",
+  "bpm": 120,
+  "shots": [
+    {
+      "text": "你活了八十年",
+      "key": "八十年",
+      "scene": "card",
+      "headline": "80 年",
+      "audio": "../../examples/spring/voice/01.wav",
+      "key_at": 0.78,
+      "local_motion": {
+        "type": "pulse",
+        "points": [[540, 940]],
+        "radius": 24,
+        "rings": 2,
+        "color": "gold"
+      }
+    },
+    {
+      "text": "这棵树的春天，才过了百分之一",
+      "key": "百分之一",
+      "key_at": 2.28,
+      "media": "../../examples/spring/art/city.png",
+      "insert": "../../examples/spring/art/tree.png",
+      "audio": "../../examples/spring/voice/02.wav",
+      "local_motion": {
+        "type": "pulse",
+        "points": [[540, 900]],
+        "radius": 22,
+        "rings": 2,
+        "color": "red"
+      }
+    }
+  ],
+  "description": "你活了八十年，这棵树的春天才过了百分之一。"
+}

@@ -1,0 +1,15 @@
+.cache/
+.venv*/
+.pytest_cache/
+__pycache__/
+*.py[cod]
+build/
+work/
+.style-trials/
+trial-sources/
+dist/
+*.zip
+.env*
+.DS_Store
+.ruff_cache/
+aligned.json

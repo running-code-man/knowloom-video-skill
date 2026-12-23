@@ -1,0 +1,223 @@
+{
+  "title": "潜入马里亚纳海沟",
+  "cover_line": "把珠峰沉进去，离海面还差两千米",
+  "description": "把整座珠穆朗玛峰沉进马里亚纳海沟，峰顶距离海面依然差两千多米。从阳光斑驳的海面一路下潜到一万零九百八十四米深渊，水压堪比指甲盖上压着一辆轿车，海底究竟藏着什么？",
+  "bpm": 90,
+  "style": "silk",
+  "motes": "cyan",
+  "leaves": false,
+  "worlds": {
+    "sunlit": {
+      "art": "art/sunlit.jpg",
+      "track": "tree",
+      "relief": "canopy",
+      "local_motion": [
+        {
+          "type": "pulse",
+          "points": [[540, 900]],
+          "radius": 20,
+          "color": "cyan"
+        }
+      ]
+    },
+    "dive": {
+      "art": "art/sunlit.jpg",
+      "track": "tree",
+      "relief": "canopy",
+      "group": "sunlit",
+      "local_motion": [
+        {
+          "type": "flow",
+          "points": [[200, 1030], [390, 820], [690, 800], [880, 1000]],
+          "radius": 8,
+          "particles": 7,
+          "color": "cyan"
+        }
+      ]
+    },
+    "twilight": {
+      "art": "art/twilight.jpg",
+      "track": "fungi",
+      "relief": "macro",
+      "label": "幽暗",
+      "label_side": "right",
+      "local_motion": [
+        {
+          "type": "pulse",
+          "points": [[360, 860], [720, 900]],
+          "radius": 16,
+          "stagger": 6,
+          "color": "cyan"
+        }
+      ]
+    },
+    "vents": {
+      "art": "art/vents.jpg",
+      "track": "city",
+      "relief": "panorama",
+      "label": "热液",
+      "label_side": "left",
+      "local_motion": [
+        {
+          "type": "flow",
+          "points": [[230, 1080], [390, 850], [560, 720], [720, 850], [850, 1060]],
+          "radius": 8,
+          "particles": 8,
+          "color": "cyan"
+        }
+      ]
+    },
+    "trench": {
+      "art": "art/trench.jpg",
+      "track": "cicada",
+      "relief": "close",
+      "label": "深渊",
+      "label_side": "left",
+      "local_motion": [
+        {
+          "type": "pulse",
+          "points": [[540, 920]],
+          "radius": 20,
+          "color": "cyan"
+        }
+      ]
+    },
+    "end": {
+      "art": "art/trench.jpg",
+      "track": "crown",
+      "relief": "canopy",
+      "local_motion": [
+        {
+          "type": "pulse",
+          "points": [[540, 920]],
+          "radius": 22,
+          "rings": 3,
+          "color": "cyan"
+        }
+      ]
+    }
+  },
+  "counter": {
+    "dots": 100,
+    "early": "水深 · 10984 米",
+    "final": "水压 · 1100 倍大气压",
+    "final_key": "1100 倍"
+  },
+  "finale": {
+    "world": "end",
+    "line": "万米深渊有光",
+    "source": "《 马 里 亚 纳 · 10984m 》"
+  },
+  "shots": [
+    {
+      "say": "把珠穆朗玛峰，整座沉进这里，",
+      "text": "把珠穆朗玛峰整座沉进这里",
+      "key": "珠穆朗玛峰",
+      "world": "sunlit",
+      "fx": "rev",
+      "key_at": 0.24
+    },
+    {
+      "say": "峰顶距离海面，还差两千多米。",
+      "text": "峰顶离海面，还差两千多米",
+      "key": "两千多米",
+      "world": "sunlit",
+      "key_at": 2.58
+    },
+    {
+      "say": "从海面下潜两百米，",
+      "text": "下潜到海面以下 200 米",
+      "key": "200 米",
+      "spoken_key": "两百米",
+      "world": "dive",
+      "fx": "whoosh",
+      "key_at": 1.08
+    },
+    {
+      "say": "阳光就被海水吞掉九成。",
+      "text": "阳光就被海水吞掉九成",
+      "key": "九成",
+      "world": "dive",
+      "fx": "click",
+      "key_at": 1.62
+    },
+    {
+      "say": "一千米深处，是永恒的黑夜。",
+      "text": "1000 米深处，是永恒的黑夜",
+      "key": "永恒的黑夜",
+      "world": "twilight",
+      "fx": "whoosh",
+      "key_at": 2.22
+    },
+    {
+      "say": "水母与巨乌贼，靠自己发光。",
+      "text": "水母与巨乌贼，靠自己发光",
+      "key": "发光",
+      "world": "twilight",
+      "fx": "click",
+      "key_at": 2.76
+    },
+    {
+      "say": "继续下沉到四千米海底，",
+      "text": "继续下沉到 4000 米海底",
+      "key": "4000 米",
+      "spoken_key": "四千米",
+      "world": "vents",
+      "fx": "whoosh",
+      "key_at": 1.02
+    },
+    {
+      "say": "四百度热液从黑烟囱喷涌而出。",
+      "text": "400℃ 热液从黑烟囱喷涌",
+      "key": "400℃",
+      "spoken_key": "四百度",
+      "world": "vents",
+      "fx": "hit",
+      "key_at": 0.06
+    },
+    {
+      "say": "直到一万零九百八十四米深渊，",
+      "text": "直到 10984 米的深渊底部",
+      "key": "10984 米",
+      "spoken_key": "一万零九百八十四米",
+      "world": "trench",
+      "count": true,
+      "fx": "whoosh",
+      "key_at": 0.36
+    },
+    {
+      "say": "水压高达一千一百个大气压。",
+      "text": "水压高达 1100 个大气压",
+      "key": "1100 个",
+      "spoken_key": "一千一百个",
+      "world": "trench",
+      "count": true,
+      "fx": "click",
+      "key_at": 0.78
+    },
+    {
+      "say": "像指甲盖上，压着一辆轿车。",
+      "text": "像指甲盖上压着一辆轿车",
+      "key": "一辆轿车",
+      "world": "trench",
+      "fx": "hit",
+      "key_at": 2.46
+    },
+    {
+      "say": "可在这片无光禁区里，",
+      "text": "可在这片无光禁区里",
+      "key": "无光禁区",
+      "world": "trench",
+      "fx": "rev",
+      "key_at": 0.84
+    },
+    {
+      "say": "深海依然有生命在游动。",
+      "text": "深海依然有生命在游动",
+      "key": "生命",
+      "world": "end",
+      "fx": "hit",
+      "key_at": 1.02
+    }
+  ]
+}

@@ -1,0 +1,217 @@
+{
+  "title": "一粒光子的十万年",
+  "cover_line": "你脸上的阳光，十万年前就出发了",
+  "description": "太阳光到地球只要八分二十秒，可在这之前，它已经在太阳内部撞了十万年。一粒光子如何逃出太阳核心，穿过一亿五千万公里，刚好落在你此刻的清晨？",
+  "bpm": 90,
+  "style": "silk",
+  "motes": "amber",
+  "leaves": false,
+  "worlds": {
+    "core": {
+      "art": "art/core.jpg",
+      "track": "tree",
+      "relief": "canopy",
+      "local_motion": [
+        {
+          "type": "pulse",
+          "points": [[540, 900]],
+          "radius": 20,
+          "color": "amber"
+        }
+      ]
+    },
+    "maze": {
+      "art": "art/core.jpg",
+      "track": "tree",
+      "relief": "canopy",
+      "group": "core",
+      "local_motion": [
+        {
+          "type": "trace",
+          "points": [[250, 1020], [540, 820], [820, 1010]],
+          "width": 6,
+          "color": "amber"
+        }
+      ]
+    },
+    "surface": {
+      "art": "art/surface.jpg",
+      "track": "fungi",
+      "relief": "macro",
+      "label": "日冕",
+      "label_side": "right",
+      "local_motion": [
+        {
+          "type": "trace",
+          "points": [[240, 1040], [520, 760], [820, 980]],
+          "width": 6,
+          "color": "amber"
+        }
+      ]
+    },
+    "space": {
+      "art": "art/space.jpg",
+      "track": "city",
+      "relief": "panorama",
+      "label": "深空",
+      "label_side": "left",
+      "local_motion": [
+        {
+          "type": "flow",
+          "points": [[180, 1020], [390, 840], [680, 830], [900, 1010]],
+          "radius": 8,
+          "particles": 7,
+          "color": "amber"
+        }
+      ]
+    },
+    "window": {
+      "art": "art/window.jpg",
+      "track": "cicada",
+      "relief": "close",
+      "label": "晨光",
+      "label_side": "left",
+      "weather": "rain",
+      "local_motion": [
+        {
+          "type": "pulse",
+          "points": [[540, 900]],
+          "radius": 18,
+          "color": "amber"
+        }
+      ]
+    },
+    "end": {
+      "art": "art/window.jpg",
+      "track": "crown",
+      "relief": "canopy",
+      "local_motion": [
+        {
+          "type": "pulse",
+          "points": [[540, 920]],
+          "radius": 22,
+          "rings": 3,
+          "color": "amber"
+        }
+      ]
+    }
+  },
+  "counter": {
+    "dots": 100,
+    "early": "太阳内部 · 十万年",
+    "final": "到达地球 · 8分20秒",
+    "final_key": "8分20秒"
+  },
+  "finale": {
+    "world": "end",
+    "line": "十万年照此刻",
+    "source": "《 一 粒 光 子 的 旅 途 》"
+  },
+  "shots": [
+    {
+      "say": "此刻照在你脸上的阳光，",
+      "text": "此刻照在你脸上的阳光",
+      "key": "阳光",
+      "world": "core",
+      "fx": "rev",
+      "key_at": 2.1
+    },
+    {
+      "say": "早在十万年前，就已经出发了。",
+      "text": "早在十万年前，就已出发",
+      "key": "十万年前",
+      "world": "core",
+      "key_at": 0.6
+    },
+    {
+      "say": "它诞生在太阳最炙热的核心。",
+      "text": "它诞生在太阳的核心",
+      "key": "核心",
+      "world": "maze",
+      "fx": "whoosh",
+      "key_at": 2.7
+    },
+    {
+      "say": "那里的物质，致密得像一堵墙。",
+      "text": "那里致密得像一堵墙",
+      "key": "一堵墙",
+      "world": "maze",
+      "fx": "click",
+      "key_at": 3.18
+    },
+    {
+      "say": "光子每走不到一厘米，就会被撞偏。",
+      "text": "每走不到一厘米，就会被撞偏",
+      "key": "撞偏",
+      "world": "maze",
+      "key_at": 4.02
+    },
+    {
+      "say": "它在炽热的迷宫里，反复折返。",
+      "text": "它在迷宫里反复折返",
+      "key": "折返",
+      "world": "surface",
+      "fx": "whoosh",
+      "key_at": 3.6
+    },
+    {
+      "say": "逃出太阳，足足花了十万年。",
+      "text": "逃出太阳，足足花了 10 万年",
+      "key": "10 万年",
+      "spoken_key": "十万年",
+      "world": "surface",
+      "fx": "hit",
+      "key_at": 2.16
+    },
+    {
+      "say": "直到冲破日冕，它才真正自由。",
+      "text": "冲破日冕，它才真正自由",
+      "key": "自由",
+      "world": "space",
+      "fx": "whoosh",
+      "key_at": 3.9
+    },
+    {
+      "say": "随后冲进寂静的宇宙，",
+      "text": "随后冲进寂静的宇宙",
+      "key": "宇宙",
+      "world": "space",
+      "count": true,
+      "key_at": 1.92
+    },
+    {
+      "say": "一亿五千万公里，只用了八分二十秒。",
+      "text": "一亿五千万公里，只需8分20秒",
+      "key": "8分20秒",
+      "spoken_key": "八分二十秒",
+      "world": "space",
+      "count": true,
+      "fx": "click",
+      "key_at": 3.42
+    },
+    {
+      "say": "穿过大气层，落进清晨的窗。",
+      "text": "穿过大气层，落进清晨的窗",
+      "key": "清晨的窗",
+      "world": "window",
+      "fx": "whoosh",
+      "key_at": 3.12
+    },
+    {
+      "say": "走过十万年孤旅，",
+      "text": "走过十万年孤旅",
+      "key": "十万年",
+      "world": "window",
+      "fx": "rev",
+      "key_at": 0.54
+    },
+    {
+      "say": "只为照亮你此刻的清晨。",
+      "text": "只为照亮你此刻的清晨",
+      "key": "此刻",
+      "world": "end",
+      "fx": "hit",
+      "key_at": 1.32
+    }
+  ]
+}

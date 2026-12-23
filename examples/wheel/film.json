@@ -1,0 +1,145 @@
+{
+  "title": "车轮为什么会倒转？",
+  "cover_line": "车向前，轮向后？",
+  "description": "车轮每帧往前转 27°，看起来却像倒转了 3°。盯住红色辐条，再看黄色那根。如果每帧刚好转过 30°，你会看到什么？",
+  "bpm": 120,
+  "shots": [
+    {
+      "say": "车明明在往前开，",
+      "text": "车明明在往前开",
+      "key": "往前",
+      "scene": "drive",
+      "fx": "rev",
+      "key_at": 0.91
+    },
+    {
+      "say": "轮子怎么在倒转？",
+      "text": "轮子怎么在倒转？",
+      "key": "倒转",
+      "scene": "close",
+      "fx": "hit",
+      "key_at": 1.03
+    },
+    {
+      "say": "把视频，拆成一张张照片。",
+      "text": "把视频拆成一张张照片",
+      "key": "照片",
+      "scene": "film",
+      "fx": "click",
+      "key_at": 1.93
+    },
+    {
+      "say": "看这十二根辐条。",
+      "text": "看这 12 根辐条",
+      "key": "12",
+      "scene": "count",
+      "fx": "whoosh",
+      "key_at": 0.43,
+      "spoken_key": "十二"
+    },
+    {
+      "say": "相邻两根，正好差三十度。",
+      "text": "相邻两根正好差 30°",
+      "key": "30°",
+      "scene": "gap",
+      "fx": "click",
+      "key_at": 1.58,
+      "spoken_key": "三十度"
+    },
+    {
+      "say": "假设拍下一帧时，",
+      "text": "假设拍下一帧时",
+      "key": "下一帧",
+      "scene": "mark",
+      "key_at": 0.67
+    },
+    {
+      "say": "这根辐条往前转了二十七度。",
+      "text": "这根辐条往前转了 27°",
+      "key": "27°",
+      "scene": "advance",
+      "fx": "hit",
+      "key_at": 1.74,
+      "spoken_key": "二十七度"
+    },
+    {
+      "say": "再看它后面的那根辐条。",
+      "text": "再看它后面的那根辐条",
+      "key": "后面",
+      "scene": "follow",
+      "fx": "click",
+      "key_at": 0.67
+    },
+    {
+      "say": "离刚才的位置只差三度。",
+      "text": "离刚才的位置只差 3°",
+      "key": "3°",
+      "scene": "delta",
+      "fx": "hit",
+      "key_at": 1.61,
+      "spoken_key": "三度"
+    },
+    {
+      "say": "要是把这两根当成同一根，",
+      "text": "要是把这两根当成同一根",
+      "key": "同一根",
+      "scene": "compare",
+      "fx": "click",
+      "key_at": 1.61
+    },
+    {
+      "say": "轮子就像往回转了三度。",
+      "text": "轮子就像往回转了 3°",
+      "key": "往回",
+      "scene": "reverse",
+      "fx": "whoosh",
+      "key_at": 0.77
+    },
+    {
+      "say": "这叫时间混叠。",
+      "text": "这叫时间混叠",
+      "key": "时间混叠",
+      "scene": "alias",
+      "fx": "hit",
+      "key_at": 0.41
+    },
+    {
+      "say": "如果每帧正好转三十度呢？",
+      "text": "如果每帧正好转 30° 呢？",
+      "key": "30°",
+      "scene": "exact",
+      "fx": "click",
+      "key_at": 1.61,
+      "spoken_key": "三十度"
+    },
+    {
+      "say": "车还在跑，",
+      "text": "车还在跑",
+      "key": "跑",
+      "scene": "running",
+      "fx": "rev",
+      "key_at": 0.69,
+      "local_motion": {
+        "type": "trace",
+        "points": [[180, 1320], [540, 1320], [850, 1320]],
+        "width": 9,
+        "color": "red"
+      }
+    },
+    {
+      "say": "轮子看起来，却停了。",
+      "text": "轮子看起来却停了",
+      "key": "停了",
+      "scene": "still",
+      "fx": "hit",
+      "key_at": 2.22,
+      "local_motion": {
+        "type": "pulse",
+        "points": [[510, 996]],
+        "radius": 24,
+        "rings": 3,
+        "color": "gold"
+      }
+    }
+  ]
+}

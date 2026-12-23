@@ -1,0 +1,92 @@
+"""One-sentence request expansion checks."""
+
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+from engine.brief import SCHEMA, build_brief, infer_audience, infer_style
+from tools.brief import write_brief
+
+
+class BriefExpansion(unittest.TestCase):
+    def test_one_sentence_infers_grade_and_five_style_trial(self):
+        brief = build_brief(
+            "用 $knowloom-video-skill 给小学三年级做一条电路科普，不指定风格。"
+        )
+        self.assertEqual(brief["schema"], SCHEMA)
+        self.assertEqual(brief["status"], "needs_editorial_expansion")
+        self.assertEqual(brief["audience"]["label"], "小学三年级")
+        self.assertEqual(brief["audience"]["age"], "约8–9岁")
+        self.assertEqual(brief["style"]["mode"], "five-style-trial")
+        self.assertIsNone(brief["style"]["id"])
+        self.assertEqual(
+            [item["id"] for item in brief["style"]["candidates"]],
+            ["guofeng", "cosmic-amber", "deep-sea", "papercut", "paper"],
+        )
+        self.assertEqual(brief["motion"], {"stage": "locked", "focus": "local"})
+        self.assertEqual(brief["subtitles"]["max_chars"], 18)
+        self.assertEqual(brief["format"]["width"], 1080)
+        self.assertEqual(brief["format"]["height"], 1920)
+        self.assertEqual(brief["format"]["fps"], 30)
+        self.assertTrue(brief["narration"]["shared_across_styles"])
+        self.assertEqual(brief["gates"][1], "style-trials")
+        self.assertEqual(brief["editorial"]["accuracy_rules"], [])
+
+    def test_explicit_style_routes_directly(self):
+        cases = {
+            "用手绘羊皮纸给三年级讲电路": "paper",
+            "做一条国风穿梭的节气短片": "guofeng",
+            "风格使用【宇宙暗金】": "cosmic-amber",
+            "使用 deep-sea 风格讲海沟": "deep-sea",
+            "用复古剪纸讲车轮": "papercut",
+        }
+        for request, expected in cases.items():
+            with self.subTest(request=request):
+                brief = build_brief(request)
+                self.assertEqual(brief["style"]["mode"], "explicit")
+                self.assertEqual(brief["style"]["id"], expected)
+                self.assertEqual(brief["style"]["candidates"], [])
+                self.assertEqual(brief["gates"], ["production-brief", "sheet", "pilot-or-kit"])
+        brief = build_brief("用手绘羊皮纸给三年级讲电路")
+        self.assertEqual(brief["style"]["name"], "手绘羊皮纸")
+
+    def test_negated_or_absent_style_uses_trials(self):
+        self.assertEqual(infer_style("不要国风工笔，风格先不指定")["mode"], "five-style-trial")
+        self.assertEqual(infer_style("给小学三年级讲宇宙中的恒星")["mode"], "five-style-trial")
+        self.assertEqual(infer_style("不要宇宙暗金，改用纸面工程手绘")["id"], "paper")
+        self.assertEqual(infer_style("不要复古剪纸，改用羊皮纸")["name"], "手绘羊皮纸")
+
+    def test_audience_defaults_and_other_levels(self):
+        self.assertEqual(infer_audience("做一条咖啡因科普")["label"], "大众科普观众")
+        self.assertEqual(infer_audience("给幼儿园大班讲刷牙")["label"], "学龄前儿童")
+        self.assertEqual(infer_audience("给初二学生讲浮力")["label"], "初中生")
+        self.assertEqual(infer_audience("给成人讲睡眠")["label"], "大众科普观众")
+
+    def test_title_is_taken_from_request_or_override(self):
+        self.assertEqual(build_brief("给三年级讲《电路基础知识初探》")["title"], "电路基础知识初探")
+        self.assertEqual(
+            build_brief("给三年级讲电路", title="为什么灯会亮")["title"],
+            "为什么灯会亮",
+        )
+        with self.assertRaises(ValueError):
+            build_brief("   ")
+
+    def test_cli_helper_writes_json_and_protects_existing_file(self):
+        with tempfile.TemporaryDirectory() as temp:
+            target = Path(temp) / "nested" / "brief.json"
+            result = write_brief("给小学三年级做电路科普", out=target)
+            self.assertEqual(result, target.resolve())
+            payload = json.loads(target.read_text(encoding="utf-8"))
+            self.assertEqual(payload["request"], "给小学三年级做电路科普")
+            with self.assertRaises(FileExistsError):
+                write_brief("另一条需求", out=target)
+            write_brief("另一条需求", out=target, force=True)
+            self.assertEqual(
+                json.loads(target.read_text(encoding="utf-8"))["request"],
+                "另一条需求",
+            )
+
+
+if __name__ == "__main__":
+    unittest.main()
