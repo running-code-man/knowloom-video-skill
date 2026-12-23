@@ -1,0 +1,12 @@
+{
+  "provider": "qwen",
+  "qwen": {
+    "base_url": "https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1",
+    "api_key_env": "DASHSCOPE_API_KEY",
+    "voice": "longanlufeng",
+    "instruction": "请用温暖柔和的讲故事语气，像老师面对孩子慢慢解释。",
+    "models": {
+      "tts": "qwen-audio-3.0-tts-plus"
+    }
+  }
+}

@@ -4,7 +4,7 @@
 
 **把可靠知识织成好懂、好看的科普短片。** 给 Claude Code / Codex 一句话主题，就能反复编辑内部知识教案，并以同一套旁白高效完成分镜、真实课题画风试稿与 9:16 有声科普成片。
 
-**免浏览器 · 免云端 API · 一句话扩写知识教案 · 离线中文配音 · 重音高亮字幕 · 固定舞台局部知识动画 · 双比例封面与无配乐版一键出片**
+**免浏览器 · 离线可用 · 可选千问配音 · 一句话扩写知识教案 · 离线中文配音 · 重音高亮字幕 · 固定舞台局部知识动画 · 双比例封面与无配乐版一键出片**
 
 <p>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-2ea043?style=flat-square" alt="MIT License"></a>
@@ -114,6 +114,12 @@ Skill 把“讲什么”和“怎么画”分开管理，方便多次改稿而�
 | `film.json` | 逐镜脚本与制作参数：`say`、`text`、`key`、顺序、`scene` / `world`、局部动作、BPM 等 | 只改画面或画风时复用原 WAV；改了 `say`、`text`、`key` 或分镜顺序，要重做受影响音频与 `key_at` |
 | `art/`、`art.py`、`worlds` | 当前课题的真实插画、电池/导线/节点等部件与局部知识动作 | 可直接调整画面细节；无需重配旁白，但仍要通过固定舞台与局部动画验收 |
 | `agents/openai.yaml` | Agent 列表中的显示名、悬浮简介和默认提示词 | 只影响 Skill 在支持该配置的 Agent 中的展示，不改变成片内容 |
+
+### 阿里云百炼 Qwen TTS 配置
+
+`config/voice.json` 配置远程 Qwen 配音：`qwen.base_url` 使用阿里云百炼提供的 **OpenAI 风格兼容入口** `https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1`。`qwen-audio-3.0-tts-plus` 不使用 `/audio/speech`；适配器从该入口识别工作空间与地域，调用同源的官方非实时地址 `/api/v1/services/audio/tts/SpeechSynthesizer`，下载返回的签名音频后写入分句 WAV。`qwen.api_key_env` 指向环境变量 `DASHSCOPE_API_KEY`，配置文件内不保存密钥；`qwen.models.tts` 为 `qwen-audio-3.0-tts-plus`，`qwen.voice` 内置默认使用该模型支持的男声 `longanlufeng`（女声为 `longanlingxin`），`qwen.instruction` 内置默认使用「请用温暖柔和的讲故事语气，像老师面对孩子慢慢解释。」，与试听方案 07 一致。可按选题修改或删除 `instruction`，也可选填 `qwen.speed`、`qwen.timeout` 或覆盖完整地址的 `qwen.endpoint`。
+
+`tools/speak.py` 默认 `auto` 模式：配置完整且环境变量有值时优先使用 Qwen；请求成功就写入分句 WAV。缺少配置、未设置密钥、密钥被接口拒绝或请求失败时，只要同时提供 `--model`，就自动回退到现有 Kokoro 流程。可用 `--provider qwen` 强制千问并让错误直接暴露，或用 `--provider kokoro` 跳过云端配置。内置样片与未配置密钥的默认流程仍不需要 API Key。
 
 如果还没选画风，Skill 会用同一份 `film.json` 和 `voice/` 生成五种当前课题的真实分镜拼图；选定后只提升对应风格的真实画面，不重新配音。以后再次切换画风仍沿用原有 WAV；只有改动文案、关键词时刻或分句顺序时，才需要更新相关音频和 `key_at`。完整规则见 [一句话需求与内部扩写](docs/brief-expansion.md) 与 [同音轨五风格试稿](docs/style-trial.md)。
 

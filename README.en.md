@@ -4,7 +4,7 @@
 
 **Weave reliable knowledge into clear, efficient explainer videos.** Give Claude Code or Codex one topic sentence, edit the generated internal lesson brief as often as needed, and produce beat-synced 9:16 educational videos from one shared narration track.
 
-**No Headless Browser · No Cloud API · Offline Mandarin TTS · Syllable-Aligned Captions · Fixed-Stage Local-Knowledge Motion · Dual-Ratio Covers & No-Music Stem**
+**No Headless Browser · Works Offline · Optional Qwen TTS · Offline Mandarin TTS · Syllable-Aligned Captions · Fixed-Stage Local-Knowledge Motion · Dual-Ratio Covers & No-Music Stem**
 
 <p>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-2ea043?style=flat-square" alt="MIT License"></a>
@@ -81,6 +81,12 @@ Use $knowloom-video-skill to make a circuits explainer for third-grade students,
 The skill first expands that sentence into an editable `brief.json` lesson brief: audience reading level, learning goals, must-cover knowledge, scientific boundaries, misconceptions, everyday examples, safety notes, local teaching actions, and sources. It then turns the brief into a shot-by-shot `film.json` and applies the default 9:16 / 1080×1920 / 30fps format, BPM 100, 18-character subtitles, fixed-stage local-knowledge motion, and shared narration. When no style is named, it builds five real-topic storyboard trials from the same WAV set and waits for a choice. Add a preference only when you have one, such as “16:9, 45 seconds, hand-drawn parchment style.” The older Chinese label “纸面工程手绘” remains a compatibility alias. See [brief expansion](docs/brief-expansion.md) for the full rules.
 
 The lesson brief (`brief.json`), editorial script (`film.json`), artwork, and voice tracks are managed separately. You can revise the brief or artwork many times without re-recording narration. Changing only `scene`, `world`, artwork, or style reuses the existing WAV files; changing `say`, `text`, `key`, keyword timing, or shot order requires regenerating the affected narration and `key_at`. `agents/openai.yaml` controls the Agent display name, hover summary, and default prompt.
+
+### Alibaba Cloud Bailian Qwen TTS configuration
+
+`config/voice.json` configures remote Qwen narration. `qwen.base_url` uses Alibaba Cloud Bailian's **OpenAI-style compatible endpoint** `https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1`. `qwen-audio-3.0-tts-plus` does not use `/audio/speech`; the adapter derives the workspace origin from this entry, calls the official non-realtime endpoint `/api/v1/services/audio/tts/SpeechSynthesizer`, downloads the signed audio URL in the JSON response, and normalizes each shot to WAV. `qwen.api_key_env` names the `DASHSCOPE_API_KEY` environment variable so no secret is stored in the file. `qwen.models.tts` is `qwen-audio-3.0-tts-plus`; `qwen.voice` defaults to the model-supported male voice `longanlufeng` (female: `longanlingxin`). The bundled default `qwen.instruction` is `请用温暖柔和的讲故事语气，像老师面对孩子慢慢解释。`, matching audition option 07. It can be changed or removed per topic; optional `qwen.speed`, `qwen.timeout`, and an explicit full-URL `qwen.endpoint` override are also supported.
+
+`tools/speak.py` defaults to `auto`: when the config is complete and the environment variable has a value, Qwen is tried first. If the config is incomplete, the key is missing or rejected, or the request fails, the script falls back to the existing Kokoro flow whenever `--model` is supplied. Use `--provider qwen` to require Qwen and surface errors, or `--provider kokoro` to bypass the cloud configuration. Built-in demos and default runs without a configured API key still need no API key.
 
 This customized build is distributed as `knowloom-video-skill/` and is independent of the upstream repository layout.
 

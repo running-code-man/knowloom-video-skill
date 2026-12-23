@@ -36,6 +36,7 @@ class SkillPackage(unittest.TestCase):
             self.assertIn("knowloom-video-skill/tools/brief.py", names)
             self.assertIn("knowloom-video-skill/tools/style_trial.py", names)
             self.assertIn("knowloom-video-skill/tools/package_skill.py", names)
+            self.assertIn("knowloom-video-skill/config/voice.json", names)
             self.assertIn("knowloom-video-skill/docs/style-trial.md", names)
             self.assertFalse(
                 any(

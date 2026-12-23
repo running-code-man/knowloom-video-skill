@@ -46,7 +46,7 @@ description: 面向知识普及类科普视频创作的高效工具：用户可�
 
 ## 制作与复核
 
-1. 拿到分句录音后按顺序存入 voice/01.wav 等。需要本地合成或换声时，按 [配音说明](docs/voice.md) 使用 tools/speak.py。换音频要重做 key_at，时间从裁掉首尾静音后的句首算起。用 tools/align.py 查对重音并复核同音字。若采用估时，在交付时说明。
+1. 拿到分句录音后按顺序存入 voice/01.wav 等。需要合成或换声时，按 [配音说明](docs/voice.md) 使用 tools/speak.py：默认 `auto` 模式在 `config/voice.json` 完整且 `DASHSCOPE_API_KEY` 可用时优先调用千问 `qwen-audio-3.0-tts-plus`；缺少配置、密钥失效或请求失败时回退到现有 Kokoro 流程（回退需提供 `--model`，也可用 `--provider qwen|kokoro` 显式选择）。换音频要重做 key_at，时间从裁掉首尾静音后的句首算起。用 tools/align.py 查对重音并复核同音字。若采用估时，在交付时说明。
 2. 运行 `python snapcut.py <film.json> --sheet --out <预览目录>` 核对画面与字幕。需要看节奏时加做 `python snapcut.py <film.json> --pilot 6 --out <试片目录>`，预览会延伸至完整分句。用户只要试片时就交付试片。要求完整成片时继续渲染。
 3. 运行 `python snapcut.py <film.json> --kit --out <成片目录>` 和 `python tools/check.py <成片目录> --bpm <项目BPM>`。检查字幕是否压住动作，运动有没有跳变，人声是否被配乐淹没。切点误差针对分句计划，素材插入另看 cuts.json 中的 key_frame。
 4. 交付成片与可修改的工程，标明合成音、插画来源及需复核的字音。涉及上传或公开发布时，以用户授权的账号、仓库和范围为准。

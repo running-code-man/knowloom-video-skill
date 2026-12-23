@@ -30,6 +30,7 @@ REQUIRED = (
     "README.md",
     "requirements.txt",
     "snapcut.py",
+    "config/voice.json",
     "engine/brief.py",
     "engine/motion.py",
     "docs/brief-expansion.md",
@@ -37,6 +38,7 @@ REQUIRED = (
     "docs/style-trial.md",
     "styles/paper.py",
     "tools/brief.py",
+    "tools/speak.py",
     "tools/style_trial.py",
     "tools/package_skill.py",
 )

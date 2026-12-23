@@ -1,8 +1,49 @@
-# 在本机生成普通话旁白
+# 生成普通话旁白
 
-两部样片都带分句配音。大椿样片使用 `--sid 71 --speed 1.14`，车轮样片使用 `--sid 3 --speed 1.12`。改了 `film.json` 的 `shots[].say` 或想换声音时，才需要下载模型。脚本在 CPU 上离线合成，文案留在本机。
+`tools/speak.py` 默认使用 `auto` 模式：Skill 的 `config/voice.json` 配置完整且对应环境变量有值时，优先调用千问 `qwen-audio-3.0-tts-plus`；配置缺失、密钥为空、接口拒绝密钥或请求失败时，回退到本机 Kokoro。显式指定 `--provider kokoro` 可跳过云端流程，显式指定 `--provider qwen` 则只尝试千问并把错误直接显示出来。
 
-## 安装
+## 千问优先（百炼非实时 HTTP）
+
+默认配置位于 `config/voice.json`：
+
+```json
+{
+  "provider": "qwen",
+  "qwen": {
+    "base_url": "https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1",
+    "api_key_env": "DASHSCOPE_API_KEY",
+    "voice": "longanlufeng",
+    "instruction": "请用温暖柔和的讲故事语气，像老师面对孩子慢慢解释。",
+    "models": {
+      "tts": "qwen-audio-3.0-tts-plus"
+    }
+  }
+}
+```
+
+- `base_url` 是阿里云百炼提供的 OpenAI 风格兼容入口。`qwen-audio-3.0-tts-plus` 并不使用 `/audio/speech`；脚本从该入口识别工作空间与地域，按其官方非实时 HTTP 协议向 `{origin}/api/v1/services/audio/tts/SpeechSynthesizer` 发送请求，并使用 `Authorization: Bearer <DASHSCOPE_API_KEY>`。如需使用其他兼容网关，可在 `qwen.endpoint` 显式填写完整 TTS 地址。
+- 配置文件只保存环境变量名 `api_key_env`，不要把真实密钥写入 JSON。
+- `qwen-audio-3.0-tts-plus` 当前支持两种系统音色：`longanlufeng`（男，默认）和 `longanlingxin`（女）。不能填写其他模型的音色 ID。Skill 内置默认方案为 `longanlufeng` 搭配 `instruction`「请用温暖柔和的讲故事语气，像老师面对孩子慢慢解释。」，与试听样本 07 一致；可按选题修改或删除该指令。还可选填 `speed`（映射为接口的 `rate`，范围 0.5–2.0）和 `timeout`（秒，默认 120）。
+- 非流式请求先返回 JSON，其中 `output.audio.url` 是有效期为 24 小时的签名音频地址；脚本随即下载音频并规范化为 24 kHz、16 位单声道 WAV。
+- 配置完整、密钥有效且接口可用时，不需要提供 Kokoro 模型：
+
+```powershell
+python tools/speak.py work/my-topic/film.json --force
+```
+
+- 发生回退时必须让脚本知道 Kokoro 模型位置；通常仍传入 `--model` 即可，脚本会优先尝试千问，失败后自动使用 Kokoro：
+
+```powershell
+python tools/speak.py work/my-topic/film.json --model .cache/kokoro-multi-lang-v1_1 --sid 3 --speed 1.12 --force
+```
+
+- 需要排查千问配置时使用 `--provider qwen`；需要完全离线时使用 `--provider kokoro`。
+
+脚本按镜头顺序写入 `voice/01.wav`、`02.wav` 等，输出统一为 24 kHz、16 位单声道 WAV。音色或语速改变后应重新试听，并重做 `key_at`。无论使用千问还是 Kokoro，成片中使用的都是合成音。
+
+接口依据：[模型说明](https://help.aliyun.com/zh/model-studio/qwen-audio-3-0-tts-plus)、[Qwen-Audio-TTS HTTP API](https://help.aliyun.com/zh/model-studio/qwen-audio-tts-http-api)、[系统音色列表](https://help.aliyun.com/zh/model-studio/qwen-audio-tts-voice-list)。
+
+## 安装并回退到 Kokoro
 
 在仓库根目录、已安装项目依赖的 Python 环境中运行。以下命令使用 PowerShell，已在 Windows 和 Python 3.12 上验证合成。
 
@@ -19,7 +60,7 @@ tar -xf $archive -C .cache
 
 压缩包约 365 MB。其他系统可下载[同一模型包](https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-multi-lang-v1_1.tar.bz2)，核对上面的 SHA-256 后解压到 `.cache/`。模型目录内应能直接看到 `model.onnx` 和 `voices.bin`。
 
-## 生成
+## 用 Kokoro 生成
 
 下面的命令会**替换样片的配音**。首次为新项目配音时，把路径换成自己的分镜文件并去掉 `--force`。
 
@@ -28,7 +69,7 @@ python tools/speak.py examples/wheel/film.json --model .cache/kokoro-multi-lang-
 ```
 
 - 每个镜头的 `say` 写成要读出的句子，如「正好差三十度」。字幕 `text` 可保留「正好差 30°」。在生成前检查多音字、数字和英文缩写，生成后逐句试听。
-- `--sid` 可选女声 3–57、男声 58–102，默认 3。`--speed` 默认 1.12，值越大越快。`--threads` 默认 4。
+- `--sid` 可选女声 3–57、男声 58–102，默认 3。`--speed` 未指定时 Kokoro 默认 1.12，值越大越快；`--threads` 默认 4。
 - 脚本按镜头顺序在分镜文件旁写入 `voice/01.wav`、`02.wav` 等，使用 24 kHz、16 位单声道并保留原始停顿。若任一目标文件已存在，省略 `--force` 会在合成前退出。也可以用自己的录音替换对应文件。
 
 [Kokoro 82M v1.1 中文模型](https://huggingface.co/hexgrad/Kokoro-82M-v1.1-zh) 标注 Apache-2.0。这里使用 [sherpa-onnx 提供的中英模型包与音色编号](https://k2-fsa.github.io/sherpa/onnx/tts/all/Chinese-English/kokoro-multi-lang-v1_1.html)。模型权重不随本仓库分发。
