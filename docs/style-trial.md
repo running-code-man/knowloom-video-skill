@@ -107,6 +107,18 @@ python tools/style_trial.py work/my-topic/film.json \
 
 `--force` 只替换带当前版本 `.style-trial.json` 标记的候选目录；无关目录不会被删除。部分运行会合并 v2 清单中仍存在的其他候选。
 
+### 追加横屏与 PPT 版式预览
+
+如果还要在挑风格时一起比较横屏或课件效果，可在生成试稿时追加标志：
+
+```shell
+python tools/style_trial.py work/my-topic/film.json --landscape --ppt
+```
+
+每个候选会额外得到 `preview/landscape.jpg`（16:9 横屏拼图预览）和 `preview/ppt.jpg`（教学 PPT 版式拼图）。它们与 `preview/sheet.jpg` 一样只用于选稿，不导出横屏成片或正式 `lesson.pptx`，也不重新配音。候选源若带项目内原生 `art_landscape.py`（或 `film.json.landscape.art` 声明的横屏脚本），该脚本会随真实画面复制到候选目录；没有原生脚本时预览按固定横屏教学舞台合成。
+
+`--prepare` 只写绘制契约，`--select` 只提升已确认候选，因此这两个标志都不能与 `--landscape` 或 `--ppt` 同时使用；需要版式预览时，在真实画面源齐全后的试稿生成命令上追加。
+
 ## 同课题校验与共享边界
 
 工具会在渲染前检查每个画面源：
@@ -143,7 +155,8 @@ python tools/style_trial.py work/my-topic/film.json --select paper
 2. 把候选 `film.json` 提升到项目根，并把音频路径改回原项目 `voice/`。
 3. 对 Silk 候选，把真实课题插画复制到 `art/topic-trial-<编号>/`，并改写 `worlds` 路径。
 4. 对 CPU 候选，提升真实 `art.py`；候选自带的 `art/`、`assets/` 会按原相对路径合并，遇到内容不同的同名文件会在改动前报错，避免覆盖用户素材。
-5. 在 `manifest.json` 记录 `selected`，不修改 `voice/`。
+5. 处理可选横屏画稿：候选脚本必须留在候选目录内，提升目标也不能越出项目。项目旧横屏画稿先备份为 `<名称>.before-style.py`；若同名备份已经存在且内容不同，则改用带内容哈希的 `<名称>.before-style-<哈希>.py`，绝不覆盖旧备份。随后移除旧横屏脚本；候选带原生脚本时复制其脚本，不带时项目使用固定横屏教学舞台。
+6. 在 `manifest.json` 的 `selected` 中记录 `landscape_art` 与 `landscape_backup`，不修改 `voice/`。
 
 选中后的画面已经是当前课题的真实课题分镜，可直接运行 `snapcut.py <film.json> --pilot` 或 `--kit`。需要继续调整时，修改提升后的 `art.py`、`art/` 或 `film.json` 即可。若修改了 `say`、`text`、`key` 或分句顺序，原 WAV 不再匹配，必须重新生成受影响的配音与 `key_at`；这不属于更换画风。
 
@@ -157,7 +170,7 @@ python tools/style_trial.py work/my-topic/film.json --select paper
 - `visual_source`：来自 `trial-sources/` 还是显式 `--source` 项目；
 - `visual_bindings`：逐镜记录真实 `scene`，或真实 `world`、插画和浮雕配置；
 - `animation_verified: true` 与 `animation_gate: "fixed-stage-local"`：证明候选通过干净帧像素验收；
-- 用户选定结果与原分镜备份路径。
+- 用户选定结果、原分镜与横屏画稿备份路径；提升候选带原生横屏脚本时，`selected.landscape_art` 记录项目内相对路径。
 
 工具仍能读取 v1 清单，但 v1 是内容中立占位版本，不会混入 v2 候选，也不能直接 `--select`。遇到旧清单时请重新提供真实课题画面并生成 v2。
 

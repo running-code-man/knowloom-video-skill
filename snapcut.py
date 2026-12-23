@@ -12,7 +12,7 @@ from pathlib import Path
 
 from PIL import Image
 
-from engine import design, lettering, media
+from engine import design, landscape as landscape_engine, lettering, media
 from engine.motion import (
     DEFAULT_POLICY,
     NormalizedMotion,
@@ -40,6 +40,33 @@ def load_art(folder: Path):
     if not hasattr(module, "frame"):
         raise ValueError(f"{script} 缺少 frame(cut, k) 函数")
     return module.frame
+
+
+@lru_cache(maxsize=8)
+def _load_frame_script(script: Path, label: str):
+    spec = importlib.util.spec_from_file_location(
+        f"snapcut_{label}_{abs(hash(script))}", script
+    )
+    if spec is None or spec.loader is None:
+        raise RuntimeError(f"无法加载动画脚本 {script}")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    if not hasattr(module, "frame"):
+        raise ValueError(f"{script} 缺少 frame(cut, k) 函数")
+    return module.frame
+
+
+def load_landscape_art(folder: Path, project=None):
+    """Load an optional native 1920x1080 landscape script.
+
+    A missing implicit ``art_landscape.py`` selects the fixed teaching-stage
+    fallback.  An explicitly declared ``landscape.art`` that is missing remains
+    a hard error from :func:`engine.landscape.native_script`.
+    """
+    script = landscape_engine.native_script(project or {}, Path(folder))
+    if script is None:
+        return None
+    return _load_frame_script(script, "landscape")
 
 
 def _cut_motion(cut, journey, policy=DEFAULT_POLICY, motion=None):
@@ -152,7 +179,8 @@ def covers(project, cut, root, out, journey=None, motion=None):
 
 
 @contextmanager
-def encoder(path, audio):
+def encoder(path, audio, size=(1080, 1920)):
+    width, height = size
     cmd = [
         "ffmpeg",
         "-hide_banner",
@@ -165,7 +193,7 @@ def encoder(path, audio):
         "-pixel_format",
         "rgb24",
         "-s",
-        "1080x1920",
+        f"{width}x{height}",
         "-framerate",
         str(FPS),
         "-i",
@@ -205,10 +233,11 @@ def encoder(path, audio):
                 proc.kill()
 
 
-def render(film: Path, out: Path, sheet_only=False, pilot=None, kit=False):
+def _prepare(film: Path, pilot=None):
     project = json.loads(film.read_text(encoding="utf-8-sig"))
     policy = resolve_motion(project)
     load_art.cache_clear()
+    _load_frame_script.cache_clear()
     cuts = timeline(project, film.parent, pilot)
     style = project.get("style", "drive")
     journey = None
@@ -246,7 +275,6 @@ def render(film: Path, out: Path, sheet_only=False, pilot=None, kit=False):
             label=f"第 {index:02} 镜（{engine_label}）",
             cut=cut,
         )
-    out.mkdir(parents=True, exist_ok=True)
     print(f"{len(cuts)} shots / {cuts[-1].stop / FPS:.2f} s / {FPS} fps", flush=True)
     changed = [report["changed_pixels"] for report in animation_reports.values()]
     print(
@@ -254,110 +282,517 @@ def render(film: Path, out: Path, sheet_only=False, pilot=None, kit=False):
         f"（主体区变化 {min(changed)}–{max(changed)} 像素）",
         flush=True,
     )
+    return {
+        "project": project,
+        "cuts": cuts,
+        "style": style,
+        "journey": journey,
+        "motions": motions,
+        "animation_reports": animation_reports,
+        "policy": policy,
+    }
+
+
+def _portrait_still(prepared, root: Path, index: int, cut, *, clean=True):
+    frames = pictures(
+        cut,
+        root,
+        clean=clean,
+        journey=prepared["journey"],
+        motion=prepared["motions"][index],
+        only=[cut.length - 1],
+    )
+    return next(frames)
+
+
+def _cut_log(cuts, animation_reports):
+    return [
+        {
+            "start_frame": cut.start,
+            "end_frame_exclusive": cut.stop,
+            "key_frame": cut.start + cut.accent,
+            "speech_s": round(len(cut.voice) / RATE, 3),
+            "text": cut.shot["text"],
+            "animation_verified": True,
+            "animation": animation_reports[index],
+        }
+        for index, cut in enumerate(cuts, 1)
+    ]
+
+
+def _native_landscape_image(function, cut, k, label):
+    image = function(cut, k)
+    if not isinstance(image, Image.Image):
+        raise ValueError(f"{label} 的横屏画稿需要返回 Pillow 图像")
+    if image.size != landscape_engine.SIZE:
+        raise ValueError(
+            f"{label} 的横屏画稿需要 {landscape_engine.SIZE[0]}x"
+            f"{landscape_engine.SIZE[1]}，实际为 {image.width}x{image.height}"
+        )
+    return image.convert("RGB")
+
+
+def _prepare_landscape(prepared, root: Path):
+    """Validate native landscape art, or return the whole fixed-stage fallback."""
+    project = prepared["project"]
+    cuts = prepared["cuts"]
+    native = load_landscape_art(root, project)
+    fallback = ""
+    if native is not None:
+        reports = {}
+        try:
+            for index, cut in enumerate(cuts, 1):
+                frames = [
+                    _native_landscape_image(
+                        native, cut, k, f"第 {index:02} 镜原生横屏画稿"
+                    )
+                    for k in animation_sample_frames(cut)
+                ]
+                reports[index] = validate_local_animation(
+                    frames,
+                    landscape_engine.POLICY,
+                    label=f"第 {index:02} 镜（原生横屏画稿）",
+                    cut=cut,
+                )
+        except ValueError as exc:
+            fallback = f"原生横屏画稿未通过固定舞台/局部动画验收，整套回退固定教学舞台：{exc}"
+        else:
+            print("横屏模式：原生画稿，固定舞台局部动画验收通过", flush=True)
+            return {
+                "mode": "native",
+                "fallback_reason": "",
+                "animation_reports": reports,
+                "native": native,
+                "stages": {},
+            }
+
+    stages = {}
+    reports = {}
+    for index, cut in enumerate(cuts, 1):
+        sample = _portrait_still(prepared, root, index, cut)
+        stage = landscape_engine.Stage(
+            sample, project, cut, index, len(cuts)
+        )
+        stages[index] = stage
+        portrait_frames = list(
+            pictures(
+                cut,
+                root,
+                clean=True,
+                journey=prepared["journey"],
+                motion=prepared["motions"][index],
+                only=animation_sample_frames(cut),
+            )
+        )
+        frames = [
+            stage.compose(portrait, k)
+            for portrait, k in zip(
+                portrait_frames, animation_sample_frames(cut), strict=True
+            )
+        ]
+        reports[index] = validate_local_animation(
+            frames,
+            landscape_engine.POLICY,
+            label=f"第 {index:02} 镜（固定横屏教学舞台）",
+            cut=cut,
+        )
+    if fallback:
+        print(f"横屏模式：固定教学舞台（{fallback}）", flush=True)
+    else:
+        print("横屏模式：固定教学舞台，未发现原生横屏画稿", flush=True)
+    return {
+        "mode": "stage",
+        "fallback_reason": fallback,
+        "animation_reports": reports,
+        "native": None,
+        "stages": stages,
+    }
+
+
+def _landscape_still(prepared, plan, root: Path, index: int, cut, *, captions=False):
+    if plan["mode"] == "native":
+        image = _native_landscape_image(
+            plan["native"], cut, cut.length - 1, f"第 {index:02} 镜原生横屏画稿"
+        )
+    else:
+        portrait = _portrait_still(prepared, root, index, cut)
+        image = plan["stages"][index].compose(portrait, cut.length - 1)
+    if captions:
+        image = image.copy()
+        landscape_engine.caption(image, cut, cut.length - 1)
+    return image
+
+
+def _landscape_frames(prepared, plan, root: Path, index: int, cut, *, captions=False):
+    if plan["mode"] == "native":
+        for k in range(cut.length):
+            image = _native_landscape_image(
+                plan["native"], cut, k, f"第 {index:02} 镜原生横屏画稿"
+            )
+            if captions:
+                landscape_engine.caption(image, cut, k)
+            yield image
+        return
+    stage = plan["stages"][index]
+    for k, portrait in enumerate(
+        pictures(
+            cut,
+            root,
+            clean=True,
+            journey=prepared["journey"],
+            motion=prepared["motions"][index],
+        )
+    ):
+        image = stage.compose(portrait, k)
+        if captions:
+            landscape_engine.caption(image, cut, k)
+        yield image
+
+
+def _write_landscape_sheet(prepared, plan, root: Path, target: Path):
+    thumbs, labels = [], []
+    for index, cut in enumerate(prepared["cuts"], 1):
+        image = _landscape_still(
+            prepared, plan, root, index, cut, captions=True
+        )
+        preview = image.copy()
+        preview.thumbnail((416, 234), Image.Resampling.LANCZOS)
+        thumbs.append(preview)
+        labels.append(f"{index:02}  {cut.shot['text']}  ·  {cut.shot.get('key', '')}")
+    landscape_engine.contact_sheet(
+        thumbs,
+        labels,
+        f"《{prepared['project'].get('title', '科普短片')}》横版分镜",
+        target,
+        thumb=(416, 234),
+        columns=min(3, len(thumbs)),
+    )
+
+
+def _publish_text(project, film: Path):
+    copy = project.get("title", film.stem) + "\n\n" + project.get("description", "")
+    return copy.strip() + "\n"
+
+
+def _vertical_sheet(film, prepared, out: Path):
+    project, cuts = prepared["project"], prepared["cuts"]
     cols = min(len(cuts), 5)
     sheet = Image.new(
         "RGB", (cols * 275 - 5, ((len(cuts) + cols - 1) // cols) * 485 - 5), "#08151a"
     )
-    log = []
     for i, cut in enumerate(cuts):
         img = next(
             pictures(
                 cut,
                 film.parent,
                 sample=True,
-                journey=journey,
-                motion=motions[i + 1],
+                journey=prepared["journey"],
+                motion=prepared["motions"][i + 1],
             )
         )
         sheet.paste(
-            img.resize((270, 480), Image.Resampling.LANCZOS), (i % cols * 275, i // cols * 485)
-        )
-        log.append(
-            {
-                "start_frame": cut.start,
-                "end_frame_exclusive": cut.stop,
-                "key_frame": cut.start + cut.accent,
-                "speech_s": round(len(cut.voice) / RATE, 3),
-                "text": cut.shot["text"],
-                "animation_verified": True,
-                "animation": animation_reports[i + 1],
-            }
+            img.resize((270, 480), Image.Resampling.LANCZOS),
+            (i % cols * 275, i // cols * 485),
         )
     empty = (-len(cuts)) % cols
     if empty:
         center = (cols - empty / 2) * 275
         design.paste(
             sheet,
-            lettering.line(project.get("title") or film.stem, "", 60, empty * 255, lettering.GOLD),
+            lettering.line(
+                project.get("title") or film.stem,
+                "",
+                60,
+                empty * 255,
+                lettering.GOLD,
+            ),
             center,
             sheet.height - 260,
         )
         details = f"{len(cuts)} 镜   /   {cuts[-1].stop / FPS:.1f} 秒"
         design.paste(
-            sheet, lettering.line(details, "", 31, empty * 247), center, sheet.height - 175
+            sheet,
+            lettering.line(details, "", 31, empty * 247),
+            center,
+            sheet.height - 175,
         )
     sheet.save(out / "sheet.jpg", quality=92, subsampling=0)
+
+
+def _encode_movie(path: Path, wav: Path, cuts, frame_sets, *, size=None):
+    context = encoder(path, wav) if size is None else encoder(path, wav, size)
+    with context as stream:
+        for index, cut in enumerate(cuts, 1):
+            print(f"shot {index:02}/{len(cuts)}", flush=True)
+            for image in frame_sets(index, cut):
+                stream.write(image.tobytes())
+
+
+def _mux_no_music(movie: Path, dry_wav: Path, target: Path):
+    target.parent.mkdir(parents=True, exist_ok=True)
+    subprocess.run(
+        [
+            "ffmpeg",
+            "-v",
+            "error",
+            "-nostdin",
+            "-y",
+            "-i",
+            str(movie),
+            "-i",
+            str(dry_wav),
+            "-map",
+            "0:v",
+            "-map",
+            "1:a",
+            "-c:v",
+            "copy",
+            "-c:a",
+            "aac",
+            "-b:a",
+            "160k",
+            "-movflags",
+            "+faststart",
+            str(target),
+        ],
+        check=True,
+    )
+
+
+def _export_ppt(prepared, root: Path, out: Path):
+    from tools import deck
+
+    def frame_provider(index, cut):
+        return _portrait_still(prepared, root, index, cut)
+
+    assets, manifest = deck.export_ppt_assets(
+        prepared["cuts"],
+        prepared["project"],
+        frame_provider,
+        out,
+        animation_reports=prepared["animation_reports"],
+    )
+    deck.build_lesson_deck(
+        prepared["cuts"],
+        prepared["project"],
+        assets,
+        out / "lesson.pptx",
+    )
+    return manifest, out / "lesson.pptx"
+
+
+def render(
+    film: Path,
+    out: Path,
+    sheet_only=False,
+    pilot=None,
+    kit=False,
+    landscape=False,
+    ppt=False,
+):
+    if (landscape or ppt) and not kit:
+        raise ValueError("--landscape 和 --ppt 是 --kit 的追加交付项，请与 --kit 同用")
+    if ppt and (sheet_only or pilot is not None):
+        raise ValueError("--sheet 和 --pilot 不生成教学 PPT，请使用完整 --kit --ppt")
+    prepared = _prepare(film, pilot)
+    project, cuts = prepared["project"], prepared["cuts"]
+    out.mkdir(parents=True, exist_ok=True)
+    _vertical_sheet(film, prepared, out)
     (out / "captions.srt").write_text(subtitles(cuts), encoding="utf-8")
     (out / "cuts.json").write_text(
-        json.dumps(log, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+        json.dumps(
+            _cut_log(cuts, prepared["animation_reports"]),
+            ensure_ascii=False,
+            indent=2,
+        )
+        + "\n",
+        encoding="utf-8",
     )
+
+    landscape_plan = None
+    landscape_out = out / "landscape"
     if kit:
-        if journey:
-            lettering.cover(journey.frame(0), project, out)
+        if prepared["journey"]:
+            lettering.cover(prepared["journey"].frame(0), project, out)
         else:
-            covers(project, cuts[0], film.parent, out, motion=motions[1])
-        copy = project.get("title", film.stem) + "\n\n" + project.get("description", "")
-        (out / "publish.txt").write_text(copy.strip() + "\n", encoding="utf-8")
+            covers(project, cuts[0], film.parent, out, motion=prepared["motions"][1])
+        (out / "publish.txt").write_text(_publish_text(project, film), encoding="utf-8")
+
+        from tools import deck
+
+        deck.export_portrait_storyboard(
+            cuts,
+            project,
+            lambda index, cut: _portrait_still(prepared, film.parent, index, cut),
+            out,
+            animation_reports=prepared["animation_reports"],
+        )
+
+    if kit and landscape:
+        landscape_plan = _prepare_landscape(prepared, film.parent)
+        landscape_out.mkdir(parents=True, exist_ok=True)
+        _write_landscape_sheet(
+            prepared, landscape_plan, film.parent, landscape_out / "sheet.jpg"
+        )
+        (landscape_out / "captions.srt").write_text(
+            subtitles(cuts), encoding="utf-8"
+        )
+        log = _cut_log(cuts, prepared["animation_reports"])
+        for entry, index in zip(log, range(1, len(cuts) + 1)):
+            entry["landscape_mode"] = landscape_plan["mode"]
+            entry["landscape_animation"] = landscape_plan["animation_reports"][index]
+            if landscape_plan["fallback_reason"]:
+                entry["fallback_reason"] = landscape_plan["fallback_reason"]
+        (landscape_out / "cuts.json").write_text(
+            json.dumps(log, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+        )
+        (landscape_out / "publish.txt").write_text(
+            _publish_text(project, film), encoding="utf-8"
+        )
+        landscape_engine.cover(
+            _landscape_still(prepared, landscape_plan, film.parent, 1, cuts[0]),
+            project,
+            landscape_out / "cover-16x9.jpg",
+        )
+        from tools import deck
+
+        deck.export_landscape_storyboard(
+            cuts,
+            project,
+            lambda index, cut: _landscape_still(
+                prepared, landscape_plan, film.parent, index, cut
+            ),
+            landscape_out,
+            mode=landscape_plan["mode"],
+            fallback_reason=landscape_plan["fallback_reason"],
+            animation_reports=landscape_plan["animation_reports"],
+        )
+
+    if kit and ppt:
+        _export_ppt(prepared, film.parent, out)
+
     if sheet_only:
         return
     with tempfile.TemporaryDirectory(dir=out) as temp:
-        wav, movie = Path(temp) / "mix.wav", Path(temp) / "film.mp4"
-        soundtrack(cuts, project.get("bpm", 120), wav, style=style)
-        with encoder(movie, wav) as stream:
-            for i, cut in enumerate(cuts, 1):
-                print(f"shot {i:02}/{len(cuts)}", flush=True)
-                for img in pictures(
-                    cut, film.parent, journey=journey, motion=motions[i]
-                ):
-                    stream.write(img.tobytes())
+        temp = Path(temp)
+        wav = temp / "mix.wav"
+        soundtrack(cuts, project.get("bpm", 120), wav, style=prepared["style"])
+        dry_wav = None
         if kit:
-            soundtrack(cuts, project.get("bpm", 120), wav, music=False, style=style)
-            dry = Path(temp) / "no-music.mp4"
-            subprocess.run(
-                [
-                    "ffmpeg",
-                    "-v",
-                    "error",
-                    "-nostdin",
-                    "-y",
-                    "-i",
-                    str(movie),
-                    "-i",
-                    str(wav),
-                    "-map",
-                    "0:v",
-                    "-map",
-                    "1:a",
-                    "-c:v",
-                    "copy",
-                    "-c:a",
-                    "aac",
-                    "-b:a",
-                    "160k",
-                    "-movflags",
-                    "+faststart",
-                    str(dry),
-                ],
-                check=True,
+            dry_wav = temp / "dry.wav"
+            soundtrack(
+                cuts,
+                project.get("bpm", 120),
+                dry_wav,
+                music=False,
+                style=prepared["style"],
             )
-            dry.replace(out / "no-music.mp4")
+
+        movie = temp / "vertical.mp4"
+        _encode_movie(
+            movie,
+            wav,
+            cuts,
+            lambda index, cut: pictures(
+                cut,
+                film.parent,
+                journey=prepared["journey"],
+                motion=prepared["motions"][index],
+            ),
+        )
         movie.replace(out / "film.mp4")
+        if dry_wav is not None:
+            _mux_no_music(out / "film.mp4", dry_wav, out / "no-music.mp4")
+
+        if landscape_plan is not None:
+            movie = temp / "landscape.mp4"
+            _encode_movie(
+                movie,
+                wav,
+                cuts,
+                lambda index, cut: _landscape_frames(
+                    prepared,
+                    landscape_plan,
+                    film.parent,
+                    index,
+                    cut,
+                    captions=True,
+                ),
+                size=landscape_engine.SIZE,
+            )
+            movie.replace(landscape_out / "film.mp4")
+            if dry_wav is not None:
+                _mux_no_music(
+                    landscape_out / "film.mp4",
+                    dry_wav,
+                    landscape_out / "no-music.mp4",
+                )
     print(out / "film.mp4")
+
+
+def export_storyboard_bundle(film: Path, out: Path, landscape=False, ppt=False):
+    """Export clean high-resolution storyboards, plus optional PPT assets."""
+    from tools import deck
+
+    prepared = _prepare(film)
+    project, cuts = prepared["project"], prepared["cuts"]
+    out = Path(out)
+    out.mkdir(parents=True, exist_ok=True)
+    portrait = deck.export_portrait_storyboard(
+        cuts,
+        project,
+        lambda index, cut: _portrait_still(prepared, film.parent, index, cut),
+        out,
+        animation_reports=prepared["animation_reports"],
+    )
+    result = {"portrait": portrait}
+    if landscape:
+        plan = _prepare_landscape(prepared, film.parent)
+        result["landscape"] = deck.export_landscape_storyboard(
+            cuts,
+            project,
+            lambda index, cut: _landscape_still(
+                prepared, plan, film.parent, index, cut
+            ),
+            out / "landscape",
+            mode=plan["mode"],
+            fallback_reason=plan["fallback_reason"],
+            animation_reports=plan["animation_reports"],
+        )
+    if ppt:
+        manifest, deck_path = _export_ppt(prepared, film.parent, out)
+        result["presentation_manifest"] = manifest
+        result["presentation"] = deck_path
+    return result
+
+
+def render_landscape_preview(film: Path, out: Path, pilot=None):
+    """Render an optional 16:9 candidate preview without touching narration."""
+    prepared = _prepare(film, pilot)
+    plan = _prepare_landscape(prepared, film.parent)
+    target = Path(out) / "landscape.jpg"
+    _write_landscape_sheet(prepared, plan, film.parent, target)
+    return target
+
+
+def preview_ppt_bundle(film: Path, out: Path, pilot=None):
+    """Render a fast PPT layout preview using the same clean portrait frames."""
+    from tools import deck
+
+    prepared = _prepare(film, pilot)
+    target = Path(out) / "ppt.jpg"
+    deck.preview_ppt_sheet(
+        prepared["cuts"],
+        prepared["project"],
+        lambda index, cut: _portrait_still(prepared, film.parent, index, cut),
+        target,
+    )
+    return target
 
 
 if __name__ == "__main__":
     cli = argparse.ArgumentParser(
-        description="知织科普 · 从分句音频、分镜和本地素材导出竖屏视频"
+        description="知织科普 · 从分句音频、分镜和本地素材导出科普视频"
     )
     cli.add_argument(
         "film", type=Path, nargs="?", default=design.ROOT / "examples/spring/film.json"
@@ -365,14 +800,38 @@ if __name__ == "__main__":
     cli.add_argument("--out", type=Path, help="导出目录，默认为 build/项目目录名")
     cli.add_argument("--sheet", action="store_true", help="只导出拼图、字幕和切点表")
     cli.add_argument("--pilot", type=int, help="在指定秒数之后的第一个分句结尾停下")
-    cli.add_argument("--kit", action="store_true", help="同时生成两种封面、发布文案和无配乐版")
+    cli.add_argument(
+        "--kit",
+        action="store_true",
+        help="同时生成竖屏封面、发布文案、无配乐版、高清竖版分镜与清单",
+    )
+    cli.add_argument(
+        "--landscape",
+        action="store_true",
+        help="追加 16:9 横屏成片、封面与高清横版分镜；必须与 --kit 同用",
+    )
+    cli.add_argument(
+        "--ppt",
+        action="store_true",
+        help="追加可编辑 16:9 教学 PPT 与高清底图；必须与 --kit 同用",
+    )
     args = cli.parse_args()
     if args.pilot is not None and args.pilot < 1:
         cli.error("--pilot 需要正整数秒")
+    if (args.landscape or args.ppt) and not args.kit:
+        cli.error("--landscape 和 --ppt 是 --kit 的追加交付项，请与 --kit 同用")
     if not shutil.which("ffmpeg"):
         cli.error("找不到 ffmpeg，请安装后加入 PATH")
     try:
         folder = args.film.resolve().parent.name + ("-pilot" if args.pilot else "")
-        render(args.film, args.out or Path("build") / folder, args.sheet, args.pilot, args.kit)
+        render(
+            args.film,
+            args.out or Path("build") / folder,
+            args.sheet,
+            args.pilot,
+            args.kit,
+            args.landscape,
+            args.ppt,
+        )
     except (OSError, TypeError, ValueError, RuntimeError, subprocess.SubprocessError) as exc:
         cli.error(str(exc))

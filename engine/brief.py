@@ -55,7 +55,44 @@ STYLE_ALIASES = (
     ),
 )
 
-NEGATIONS = ("不要", "不用", "别用", "排除", "不选", "不指定")
+NEGATIONS = (
+    "不要",
+    "不用",
+    "别用",
+    "别做",
+    "别生成",
+    "别输出",
+    "别加",
+    "不做",
+    "不生成",
+    "不输出",
+    "不交付",
+    "不加",
+    "不附带",
+    "不能",
+    "不可",
+    "不需要",
+    "无需",
+    "不需",
+    "不必",
+    "排除",
+    "不选",
+    "不指定",
+    "去掉",
+    "取消",
+)
+
+_CLAUSE_SPLIT = re.compile(
+    r"[，,。；;！!？?\n]+|"
+    r"但是|不过|然而|而是|改用|改为|换成|换为|改成|转而|同时|并且|而且|但|而"
+)
+_POST_NEGATION = re.compile(
+    r"^(?:就|也|先|都|则|暂时|暂)?"
+    r"(?:不用做?|不要做?|不需要做?|无需做?|不必做?|不做|"
+    r"不生成|不输出|不交付|不加|不附带|不能做|不可做|"
+    r"取消|去掉|排除|免了?|别做?|别生成|别输出|暂不)"
+    r"(?:了|吧|的)?$"
+)
 
 _DIGITS = {"一": 1, "二": 2, "三": 3, "四": 4, "五": 5, "六": 6}
 _GRADE_AGES = {
@@ -132,26 +169,96 @@ def infer_audience(request):
     }
 
 
-def _negated(text, start):
-    prefix = text[max(0, start - 8) : start]
-    return any(word in prefix for word in NEGATIONS)
+def _clause_bounds(text, start, end):
+    """Return the clause containing ``text[start:end]``.
+
+    Contrast and change-of-mind markers end the previous clause, so a
+    negation before "改用/而是/但" cannot leak into the newly chosen target.
+    """
+    left, right = 0, len(text)
+    for marker in _CLAUSE_SPLIT.finditer(text):
+        if marker.end() <= start:
+            left = marker.end()
+            continue
+        right = marker.start()
+        break
+    return left, right
+
+
+def _negated(text, start, end=None):
+    """Apply negation only inside the target's own clause.
+
+    Both ``不要横屏`` and ``横屏不用`` are recognized.  A trailing negative
+    phrase followed by an unrelated object (``横屏视频不要字幕``) is not
+    treated as cancelling the target itself.
+    """
+    end = start if end is None else end
+    left, right = _clause_bounds(text, start, end)
+    if any(word in text[left:start] for word in NEGATIONS):
+        return True
+    suffix = text[end:right].strip(" ：:为")
+    return bool(_POST_NEGATION.match(suffix))
+
+
+LANDSCAPE_TARGET = re.compile(
+    r"(?:横屏|横版)(?:视频|版|成片)?|16[:：]9(?:横屏|横版)?(?:视频|成片|版)?"
+)
+PPT_TARGET = re.compile(
+    r"(?:教学)?(?:pptx?|课件|演示文稿|幻灯片)|slides?"
+)
+DELIVERY_ACTIONS = re.compile(
+    r"同时|一并|追加|额外|另外|附带|加做|再加|另做|另出|再生成|"
+    r"生成|产出|输出|交付|导出|制作|做成|做一个|做一份|需要|只要|"
+    r"要做|还要|也要|都要|一起|加一|加上|配一|配套|横竖屏|给我|来一份"
+)
+
+
+def _delivery_requested(text, targets):
+    for match in targets.finditer(text):
+        if _negated(text, match.start(), match.end()):
+            continue
+        left, right = _clause_bounds(text, match.start(), match.end())
+        if DELIVERY_ACTIONS.search(text[left:right]):
+            return True
+    return False
+
+
+def infer_delivery(request):
+    """Infer additive deliverables; landscape and PPT require explicit intent."""
+    text = _normalize(request)
+    return {
+        "default_vertical": True,
+        "high_res_storyboard": True,
+        "landscape_video": _delivery_requested(text, LANDSCAPE_TARGET),
+        "lesson_ppt": _delivery_requested(text, PPT_TARGET),
+    }
 
 
 def infer_style(request):
     """Route explicit style names directly; otherwise request five style trials."""
     text = _normalize(request)
+    matches = []
     for style_id, aliases in STYLE_ALIASES:
         for alias in aliases:
-            index = text.find(_normalize(alias))
-            if index >= 0 and not _negated(text, index):
-                spec = STYLES[style_id]
-                return {
-                    "mode": "explicit",
-                    "id": style_id,
-                    "name": spec["name"],
-                    "engine": spec["engine"],
-                    "candidates": [],
-                }
+            needle = _normalize(alias)
+            start = 0
+            while True:
+                index = text.find(needle, start)
+                if index < 0:
+                    break
+                if not _negated(text, index, index + len(needle)):
+                    matches.append((index, style_id))
+                start = index + max(1, len(needle))
+    if matches:
+        style_id = min(matches)[1]
+        spec = STYLES[style_id]
+        return {
+            "mode": "explicit",
+            "id": style_id,
+            "name": spec["name"],
+            "engine": spec["engine"],
+            "candidates": [],
+        }
     return {
         "mode": "five-style-trial",
         "id": None,
@@ -198,6 +305,7 @@ def build_brief(request, title=None):
         "format": deepcopy(DEFAULT_FORMAT),
         "subtitles": deepcopy(SUBTITLE_RULES),
         "motion": deepcopy(MOTION),
+        "delivery": infer_delivery(request),
         "narration": {
             "language": "zh-CN",
             "shared_across_styles": True,

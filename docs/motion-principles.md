@@ -42,6 +42,8 @@
 - 成片渲染循环复用同一份已验收的逐镜局部动效；`tools/new.py` 生成的 Silk / Drive / 手绘羊皮纸脚手架默认模板也必须通过同一门禁。
 - `media` + `insert` 的关键词硬切按两个固定舞台分别验收：跨硬切的一帧切换不算整幅运动，但硬切后的舞台内部仍必须出现真实的局部知识动画，单纯静态换图会被拒绝。
 - `tools/style_trial.py` 只有在候选通过上述验收后才写入 `animation_verified: true`；`--select` 提升前会在临时目录重新渲染复验，静态候选无法被提升。
+- 追加的 16:9 横屏同样执行固定舞台验收。原生 `art_landscape.py` 必须在每个镜头返回 1920×1080 Pillow 图像并产生局部变化；未提供原生画稿或任一镜验收失败时，整套改用固定横屏教学舞台。横屏检查使用标题区、主体动作区和底部字幕安全区的 16:9 像素分区。
+- 教学 PPT 的每页底图取自无字幕、结论已形成的稳定帧，是静态课件素材；它不复制视频时间轴，不嵌入音频，也不自动播放。PPT 的播放动效可由教师在 PowerPoint 中按课堂节奏添加，不改变视频工程。
 
 Silk 候选必须在 `worlds.<名称>.local_motion` 或 `shots[].local_motion` 中声明局部动作，例如：
 
@@ -115,3 +117,4 @@ def frame(cut, k):
 - 标题、主体标注和底部字幕均未被遮挡。
 - `film.json` 的 `motion` 为 `locked / local`，或省略后由引擎自动补齐。
 - `cuts.json` 每镜包含 `animation_verified: true` 与像素验收统计。
+- 有横屏交付时，`landscape/cuts.json` 与 `landscape/storyboard/manifest.json` 使用同一组原生或舞台模式；整套回退原因可追踪，不混用两种来源。

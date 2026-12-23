@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 import copy
+import hashlib
 import json
 import math
 import os
@@ -25,7 +26,8 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from snapcut import render
+from engine.landscape import native_script
+from snapcut import preview_ppt_bundle, render, render_landscape_preview
 from styles.paper import BROWN, INK, PAPER_LIGHT, put_text
 
 SCHEMA = "knowloom-video-skill/style-trial/v2"
@@ -83,6 +85,7 @@ ROOT_EDITORIAL_FIELDS = ("title", "cover_line", "description", "bpm", "shots")
 ROOT_VISUAL_FIELDS = (
     "style",
     "motion",
+    "landscape",
     "motes",
     "leaves",
     "worlds",
@@ -257,6 +260,9 @@ def _validate_source(spec, master, source_dir: Path):
     if not isinstance(source, dict):
         raise ValueError(f"{source_film_path} 顶层需要是一个对象")
     _assert_same_topic(master, source, source_film_path)
+    # An explicitly declared landscape script must exist; an omitted script
+    # simply means this candidate will use the fixed landscape teaching stage.
+    native_script(source, source_dir)
 
     if spec["kind"] == "silk":
         if source.get("style") != "silk":
@@ -300,6 +306,22 @@ def _validate_source(spec, master, source_dir: Path):
                     "不能使用 card 或空场景"
                 )
     return source
+
+
+def _copy_native_landscape(source, source_dir: Path, candidate_dir: Path):
+    """Copy a candidate's optional native landscape script, never the master's."""
+    source_script = native_script(source, source_dir)
+    if source_script is None:
+        return None
+    relative = source_script.relative_to(source_dir.resolve())
+    target = (candidate_dir / relative).resolve()
+    try:
+        target.relative_to(candidate_dir.resolve())
+    except ValueError as exc:
+        raise ValueError(f"横屏画稿路径越出候选目录：{relative}") from exc
+    target.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(source_script, target)
+    return relative.as_posix()
 
 
 def _visual_bindings(spec, source):
@@ -387,7 +409,15 @@ def _build_candidate(
         if field in ROOT_EDITORIAL_FIELDS or field in ROOT_VISUAL_FIELDS:
             continue
         candidate[field] = copy.deepcopy(value)
-    for field in ("style", "motes", "leaves", "worlds", "counter", "finale"):
+    for field in (
+        "style",
+        "landscape",
+        "motes",
+        "leaves",
+        "worlds",
+        "counter",
+        "finale",
+    ):
         if field in source:
             candidate[field] = copy.deepcopy(source[field])
     candidate["motion"] = dict(FIXED_MOTION)
@@ -411,6 +441,7 @@ def _build_candidate(
         shutil.copy2(source_dir / "art.py", candidate_dir / "art.py")
         _copy_optional_tree(source_dir / "art", candidate_dir / "art")
         _copy_optional_tree(source_dir / "assets", candidate_dir / "assets")
+    landscape_art = _copy_native_landscape(source, source_dir, candidate_dir)
 
     bindings = _visual_bindings(spec, source)
     marker = {
@@ -424,6 +455,7 @@ def _build_candidate(
         "visual_source": _portable_path(source_dir, project_dir),
         "visual_source_origin": source_origin,
         "visual_bindings": bindings,
+        "landscape_art": landscape_art,
         "motion": dict(FIXED_MOTION),
     }
     _write_json(candidate_dir / MARKER, marker)
@@ -432,8 +464,23 @@ def _build_candidate(
 
 def _style_options(manifest, target: Path, project_dir: Path):
     entries = manifest["styles"]
+    aux_options = (
+        ("landscape_preview", "16:9 横屏预览"),
+        ("ppt_preview", "教学 PPT 预览"),
+    )
+    available_aux = tuple(
+        (key, label)
+        for key, label in aux_options
+        if any(
+            entry.get(key)
+            and (project_dir / entry[key]).resolve().is_file()
+            for entry in entries
+        )
+    )
+    show_aux = bool(available_aux)
     cols, margin, gap = 2, 36, 24
-    cell_w, cell_h, thumb_w, thumb_h = 670, 690, 620, 600
+    cell_w, thumb_w, thumb_h = 670, 620, 600
+    cell_h = 1080 if show_aux else 690
     rows = max(1, math.ceil(len(entries) / cols))
     width = margin * 2 + cols * cell_w + (cols - 1) * gap
     height = 154 + rows * cell_h + (rows - 1) * gap + 90 + margin
@@ -452,7 +499,11 @@ def _style_options(manifest, target: Path, project_dir: Path):
     )
     put_text(
         canvas,
-        f"同一份 {manifest['shot_count']} 镜旁白 WAV  ·  每套均为当前课题真实分镜  ·  固定舞台局部动画",
+        (
+            f"同一份 {manifest['shot_count']} 镜旁白 WAV  ·  "
+            "每套均为当前课题真实分镜  ·  固定舞台局部动画"
+            + ("  ·  含追加交付预览" if show_aux else "")
+        ),
         width / 2,
         116,
         25,
@@ -492,6 +543,42 @@ def _style_options(manifest, target: Path, project_dir: Path):
             outline=BROWN,
             width=2,
         )
+        if show_aux:
+            slot_gap = 18
+            slot_w = (cell_w - 40 - slot_gap * (len(available_aux) - 1)) / len(
+                available_aux
+            )
+            for aux_index, (key, label) in enumerate(available_aux):
+                slot_left = left + 20 + aux_index * (slot_w + slot_gap)
+                put_text(
+                    canvas,
+                    label,
+                    slot_left + slot_w / 2,
+                    top + 694,
+                    22,
+                    BROWN,
+                    max_width=slot_w - 14,
+                )
+                aux_rel = entry.get(key)
+                if not aux_rel:
+                    continue
+                aux_path = (project_dir / aux_rel).resolve()
+                if not aux_path.is_file():
+                    continue
+                with Image.open(aux_path) as source:
+                    aux = source.convert("RGB")
+                    aux.thumbnail(
+                        (max(1, int(slot_w - 20)), 310),
+                        Image.Resampling.LANCZOS,
+                    )
+                ax = round(slot_left + (slot_w - aux.width) / 2)
+                ay = round(top + 722 + (310 - aux.height) / 2)
+                canvas.paste(aux, (ax, ay))
+                pen.rectangle(
+                    (ax - 1, ay - 1, ax + aux.width, ay + aux.height),
+                    outline=BROWN,
+                    width=2,
+                )
     if len(entries) % cols:
         left = margin + (len(entries) % cols) * (cell_w + gap)
         top = 154 + (len(entries) // cols) * (cell_h + gap)
@@ -566,7 +653,15 @@ def _mark_topic_source_ready(source_dir: Path, slug: str, source_film: Path):
         _write_json(marker_path, marker)
 
 
-def run_trial(film, out=None, styles=None, force=False, sources=None):
+def run_trial(
+    film,
+    out=None,
+    styles=None,
+    force=False,
+    sources=None,
+    landscape=False,
+    ppt=False,
+):
     film_path = Path(film).resolve()
     if not film_path.is_file():
         raise FileNotFoundError(f"找不到分镜文件 {film_path}")
@@ -660,8 +755,16 @@ def run_trial(film, out=None, styles=None, force=False, sources=None):
         candidate_film = candidate_dir / "film.json"
         _write_json(candidate_film, candidate)
         preview = candidate_dir / "preview"
+        landscape_preview = None
+        ppt_preview = None
         try:
             render(candidate_film, preview, sheet_only=True)
+            if landscape:
+                landscape_preview = render_landscape_preview(
+                    candidate_film, preview
+                )
+            if ppt:
+                ppt_preview = preview_ppt_bundle(candidate_film, preview)
         except Exception:
             shutil.rmtree(candidate_dir, ignore_errors=True)
             raise
@@ -672,11 +775,25 @@ def run_trial(film, out=None, styles=None, force=False, sources=None):
         if not isinstance(marker, dict) or marker.get("schema") != SCHEMA:
             shutil.rmtree(candidate_dir, ignore_errors=True)
             raise RuntimeError(f"{spec['name']} 的候选标记在渲染后丢失")
+        if landscape_preview is not None and not Path(landscape_preview).is_file():
+            shutil.rmtree(candidate_dir, ignore_errors=True)
+            raise RuntimeError(f"{spec['name']} 未生成横屏预览")
+        if ppt_preview is not None and not Path(ppt_preview).is_file():
+            shutil.rmtree(candidate_dir, ignore_errors=True)
+            raise RuntimeError(f"{spec['name']} 未生成 PPT 预览")
         marker["animation_verified"] = True
         marker["animation_gate"] = "fixed-stage-local"
+        if landscape_preview is not None:
+            marker["landscape_preview"] = _portable_path(
+                Path(landscape_preview), candidate_dir
+            )
+            marker["landscape_preview_rendered"] = True
+        if ppt_preview is not None:
+            marker["ppt_preview"] = _portable_path(Path(ppt_preview), candidate_dir)
+            marker["ppt_preview_rendered"] = True
         _write_json(candidate_dir / MARKER, marker)
         _mark_topic_source_ready(source_dir, spec["id"], source_dir / "film.json")
-        generated[spec["id"]] = {
+        entry = {
             "id": spec["id"],
             "name": spec["name"],
             "kind": spec["kind"],
@@ -698,7 +815,18 @@ def run_trial(film, out=None, styles=None, force=False, sources=None):
             "visual_bindings": bindings,
             "note": spec["note"],
         }
+        if landscape_preview is not None:
+            entry["landscape_preview"] = _portable_path(
+                Path(landscape_preview), project_dir
+            )
+        if ppt_preview is not None:
+            entry["ppt_preview"] = _portable_path(Path(ppt_preview), project_dir)
+        generated[spec["id"]] = entry
         print(f"{spec['name']}：{preview / 'sheet.jpg'}", flush=True)
+        if landscape_preview is not None:
+            print(f"{spec['name']} 横屏预览：{landscape_preview}", flush=True)
+        if ppt_preview is not None:
+            print(f"{spec['name']} PPT 预览：{ppt_preview}", flush=True)
 
     previous_entries.update(generated)
     entries = [
@@ -854,6 +982,42 @@ def _check_silk_destination(project_dir: Path, slug: str):
     return destination
 
 
+def _backup_file(path: Path):
+    """Back up a project file without overwriting an unrelated older backup."""
+    preferred = path.with_name(f"{path.stem}.before-style{path.suffix}")
+    if not preferred.exists():
+        shutil.copy2(path, preferred)
+        return preferred
+    data = path.read_bytes()
+    if preferred.read_bytes() == data:
+        return preferred
+    digest = hashlib.sha256(data).hexdigest()[:8]
+    backup = path.with_name(
+        f"{path.stem}.before-style-{digest}{path.suffix}"
+    )
+    if backup.exists():
+        if backup.is_file() and backup.read_bytes() == data:
+            return backup
+        raise ValueError(f"横屏画稿备份路径已存在且内容不同：{backup}")
+    shutil.copy2(path, backup)
+    return backup
+
+
+def _project_relative_target(project_dir: Path, candidate_dir: Path, script: Path):
+    try:
+        relative = script.resolve().relative_to(candidate_dir.resolve())
+    except ValueError as exc:
+        raise ValueError(f"候选横屏画稿不能指向候选目录之外：{script}") from exc
+    target = (project_dir / relative).resolve()
+    try:
+        target.relative_to(project_dir.resolve())
+    except ValueError as exc:
+        raise ValueError(f"横屏画稿路径越出项目目录：{relative}") from exc
+    if target.exists() and not target.is_file():
+        raise ValueError(f"横屏画稿目标不是文件：{target}")
+    return target, relative
+
+
 def select_trial(film, slug, out=None):
     if slug not in STYLE_BY_ID:
         raise ValueError(
@@ -956,6 +1120,16 @@ def select_trial(film, slug, out=None):
                         f"提升 CPU 候选会覆盖不同的同名素材：{target}"
                     )
 
+    candidate_landscape = native_script(selected, candidate_dir)
+    landscape_relative = None
+    landscape_target = None
+    if candidate_landscape is not None:
+        landscape_target, relative = _project_relative_target(
+            project_dir, candidate_dir, candidate_landscape
+        )
+        landscape_relative = relative.as_posix()
+    old_landscape = native_script(master, project_dir)
+
     for shot in selected.get("shots", []):
         audio = (candidate_dir / shot["audio"]).resolve()
         if not audio.is_file():
@@ -965,6 +1139,10 @@ def select_trial(film, slug, out=None):
     backup = project_dir / "film.before-style.json"
     if not backup.exists():
         shutil.copyfile(film_path, backup)
+    landscape_backup = None
+    if old_landscape is not None and old_landscape.is_file():
+        landscape_backup = _backup_file(old_landscape)
+        old_landscape.unlink()
 
     if kind == "silk":
         project_art = project_dir / "art"
@@ -993,6 +1171,10 @@ def select_trial(film, slug, out=None):
             _merge_optional_tree(candidate_dir / dirname, project_dir / dirname)
         shutil.copyfile(candidate_dir / "art.py", project_dir / "art.py")
 
+    if candidate_landscape is not None:
+        landscape_target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(candidate_landscape, landscape_target)
+
     temp = project_dir / ".film.json.tmp"
     _write_json(temp, selected)
     os.replace(temp, film_path)
@@ -1004,6 +1186,12 @@ def select_trial(film, slug, out=None):
         "trial_art_is_final": True,
         "animation_verified": True,
         "animation_gate": "fixed-stage-local",
+        "landscape_art": landscape_relative,
+        "landscape_backup": (
+            _portable_path(landscape_backup, project_dir)
+            if landscape_backup is not None
+            else None
+        ),
     }
     _write_json(manifest_path, manifest)
     print(f"已选用 {entry['name']}：{film_path}", flush=True)
@@ -1041,17 +1229,39 @@ def main():
     )
     parser.add_argument("--force", action="store_true", help="重建已存在的候选试稿")
     parser.add_argument("--select", metavar="SLUG", help="把已确认的课题真实候选提升到项目根")
+    parser.add_argument(
+        "--landscape",
+        action="store_true",
+        help="为每个候选项追加 16:9 横屏拼图预览，不单独导出横屏成片",
+    )
+    parser.add_argument(
+        "--ppt",
+        action="store_true",
+        help="为每个候选项追加教学 PPT 版式预览，不生成正式课件",
+    )
     args = parser.parse_args()
     try:
         if args.select:
-            if args.styles or args.force or args.prepare or args.source:
+            if (
+                args.styles
+                or args.force
+                or args.prepare
+                or args.source
+                or args.landscape
+                or args.ppt
+            ):
                 raise ValueError(
-                    "--select 不能与 --styles、--source、--prepare 或 --force 同时使用"
+                    "--select 不能与 --styles、--source、--prepare、--force、"
+                    "--landscape 或 --ppt 同时使用"
                 )
             select_trial(args.film, args.select, args.out)
         elif args.prepare:
             if args.source:
                 raise ValueError("--prepare 不能与 --source 同时使用")
+            if args.landscape or args.ppt:
+                raise ValueError(
+                    "--prepare 只创建逐镜绘制契约，不能与 --landscape 或 --ppt 同时使用"
+                )
             if args.out is not None:
                 raise ValueError("--prepare 始终写入项目内 trial-sources/，不能同时使用 --out")
             prepare_sources(args.film, args.styles, args.force)
@@ -1062,6 +1272,8 @@ def main():
                 args.styles,
                 args.force,
                 args.source,
+                landscape=args.landscape,
+                ppt=args.ppt,
             )
     except (OSError, TypeError, ValueError, RuntimeError) as exc:
         parser.error(str(exc))

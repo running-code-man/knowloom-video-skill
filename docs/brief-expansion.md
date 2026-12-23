@@ -19,7 +19,10 @@
 | 动效 | 固定舞台、局部知识动画 | 仍须遵守全局动效硬约束 |
 | 画风 | 同一套旁白生成五套当前课题的真实风格试稿，等用户选择 | 点名画风时直接进入该画风流程，不出五套候选 |
 | 配音 | 五套候选共享同一套分句 WAV，不为画风重复合成 | 指定音色或用户提供录音时按用户素材执行 |
+| 交付 | 竖屏成片加高清竖版分镜；不默认导出横屏视频或 PPT | 明确说“同时生成横屏视频”才追加横屏；明确说“同时生成教学 PPT”才追加课件 |
 | 事实与安全 | 先研究一手来源，再写清准确表述、常见误解和必要安全提醒 | 用户给出的领域边界优先 |
+
+`delivery` 是追加交付路由，不是画幅偏好。用户只说“9:16、45 秒”时仍只交付竖屏与高清竖版分镜；只有出现生成或交付横屏视频、教学 PPT 的明确意图，才分别把 `landscape_video` 或 `lesson_ppt` 设为 `true`。否定只作用于当前子句，例如“不要横屏，改用竖屏并加 PPT”只启用 PPT。
 
 ## 内部制作简报
 
@@ -30,6 +33,30 @@ python tools/brief.py "给小学三年级做一条电路科普，不指定风格
 ```
 
 工具会识别受众、画风路由和制作默认值，生成 `knowloom-video-skill/production-brief/v1` 骨架。`status` 初始为 `needs_editorial_expansion`，表示这还只是路由结果，不是可以照着写旁白的完整简报。
+
+生成骨架中的交付字段形如：
+
+```json
+{
+  "delivery": {
+    "default_vertical": true,
+    "high_res_storyboard": true,
+    "landscape_video": false,
+    "lesson_ppt": false
+  }
+}
+```
+
+自然语言到执行命令的映射：
+
+| 用户明确要求 | `brief.json.delivery` | 执行命令 |
+| :--- | :--- | :--- |
+| 未提横屏或 PPT | `landscape_video: false`、`lesson_ppt: false` | `snapcut.py <film.json> --kit` |
+| 同时生成横屏视频 | `landscape_video: true` | `snapcut.py <film.json> --kit --landscape` |
+| 同时生成教学 PPT | `lesson_ppt: true` | `snapcut.py <film.json> --kit --ppt` |
+| 横屏和 PPT 都要 | 两者均为 `true` | `snapcut.py <film.json> --kit --landscape --ppt` |
+
+工具记录的是自然语言初判，执行前仍以用户最终、最新的明确要求为准。横屏视频、横屏高清分镜、PPT 与默认竖屏共用同一套 WAV 和时间轴，不为追加交付重新配音。
 
 Agent 必须基于选题自行研究和扩写以下字段，再把 `status` 改为 `ready`：
 
@@ -70,4 +97,5 @@ Agent 必须基于选题自行研究和扩写以下字段，再把 `status` 改�
 2. 先定稿 `say`、`text`、`key` 和一套分句旁白，再按 `style.mode` 路由。
 3. `five-style-trial`：先运行 `tools/style_trial.py <film.json> --prepare`，由 Agent 为各候选完成当前课题的真实画面，或用 `--source` 复用同课题已完成项目；再运行试选工具，展示五套真实分镜总览并等用户选择。选中后直接提升该候选的真实画面，不再替换占位图；五套候选始终共用原 WAV。
 4. `explicit`：直接按指定画风建工程并运行 `--sheet`；画风差异不改变固定舞台原则。
-5. 用户只需在关键选择处回答，例如确认分镜、挑一个试稿编号、提供或确认最终配音。内部扩写全文留在项目 `brief.json`，向用户汇报时只给简短结论和真正需要决定的事项，不把长提示词或整份 JSON 倾倒给用户。
+5. 完整成片默认用 `--kit` 交付竖屏和高清竖版分镜；只有 `delivery.landscape_video` 经用户确认或最终指令明确为真时才追加 `--landscape`，只有 `delivery.lesson_ppt` 明确为真时才追加 `--ppt`。规则与目录见 [高清分镜、16:9 横屏与教学 PPT](landscape-ppt.md)。
+6. 用户只需在关键选择处回答，例如确认分镜、挑一个试稿编号、提供或确认最终配音。内部扩写全文留在项目 `brief.json`，向用户汇报时只给简短结论和真正需要决定的事项，不把长提示词或整份 JSON 倾倒给用户。

@@ -53,6 +53,26 @@ def frame(cut, k):
     return img
 '''
 
+LANDSCAPE_ART = '''"""Animated native 16:9 test artwork."""
+
+from PIL import Image, ImageDraw
+
+
+def frame(cut, k):
+    image = Image.new("RGB", (1920, 1080), (238, 228, 202))
+    pen = ImageDraw.Draw(image)
+    pen.rectangle((80, 250, 1840, 860), outline=(45, 32, 24), width=8)
+    progress = max(0.0, min(1.0, (k - cut.accent + 2) / 10))
+    width = round(420 * progress)
+    if width:
+        pen.rounded_rectangle(
+            (700, 420, 700 + width, 560),
+            radius=18,
+            fill=(184, 48, 38),
+        )
+    return image
+'''
+
 
 class StyleTrial(unittest.TestCase):
     def setUp(self):
@@ -164,6 +184,16 @@ class StyleTrial(unittest.TestCase):
         )
         return source
 
+    def _add_native_landscape(self, source, relative="landscape_draw.py", script=LANDSCAPE_ART):
+        film_path = source / "film.json"
+        film = json.loads(film_path.read_text(encoding="utf-8"))
+        film["landscape"] = {"art": relative}
+        self._write_json(film_path, film)
+        target = source / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(script, encoding="utf-8")
+        return target
+
     def test_default_catalogue_has_five_stable_styles(self):
         self.assertEqual(
             [item["id"] for item in STYLE_SPECS],
@@ -219,11 +249,14 @@ class StyleTrial(unittest.TestCase):
             for path in sorted((self.root / "voice").glob("*.wav"))
         }
         (self.root / "art.py").write_text("# original art\n", encoding="utf-8")
+        (self.root / "art_landscape.py").write_text("# old landscape\n", encoding="utf-8")
 
         manifest = run_trial(
             self.film,
             styles="paper",
             sources=[f"paper={source}"],
+            landscape=True,
+            ppt=True,
         )
         self.assertEqual(manifest["schema"], SCHEMA)
         self.assertTrue(manifest["trial_art_is_final"])
@@ -237,7 +270,11 @@ class StyleTrial(unittest.TestCase):
         self.assertTrue(entry["trial_art_is_final"])
         candidate_dir = self.root / ".style-trials" / "paper"
         self.assertTrue((candidate_dir / "preview" / "sheet.jpg").is_file())
+        self.assertTrue((candidate_dir / "preview" / "landscape.jpg").is_file())
+        self.assertTrue((candidate_dir / "preview" / "ppt.jpg").is_file())
         self.assertTrue((self.root / ".style-trials" / "style-options.jpg").is_file())
+        self.assertTrue(entry["landscape_preview"].endswith("preview/landscape.jpg"))
+        self.assertTrue(entry["ppt_preview"].endswith("preview/ppt.jpg"))
         self.assertIn("paper_scene_1", (candidate_dir / "art.py").read_text(encoding="utf-8"))
         self.assertFalse((candidate_dir / "voice").exists())
         candidate = json.loads(
@@ -250,6 +287,8 @@ class StyleTrial(unittest.TestCase):
         )
         self.assertTrue(marker["animation_verified"])
         self.assertEqual(marker["animation_gate"], "fixed-stage-local")
+        self.assertTrue(marker["landscape_preview_rendered"])
+        self.assertTrue(marker["ppt_preview_rendered"])
         self.assertEqual(candidate["shots"][0]["scene"], "paper_scene_1")
         self.assertFalse(Path(candidate["shots"][0]["audio"]).is_absolute())
         self.assertEqual(
@@ -278,6 +317,72 @@ class StyleTrial(unittest.TestCase):
         )
         self.assertTrue((self.root / "film.before-style.json").is_file())
         self.assertTrue((self.root / "art.before-style.py").is_file())
+        self.assertEqual(
+            (self.root / "art_landscape.before-style.py").read_text(encoding="utf-8"),
+            "# old landscape\n",
+        )
+        self.assertFalse((self.root / "art_landscape.py").exists())
+        selected_marker = json.loads(
+            (self.root / ".style-trials" / "manifest.json").read_text(encoding="utf-8")
+        )["selected"]
+        self.assertEqual(selected_marker["landscape_art"], None)
+        self.assertEqual(
+            selected_marker["landscape_backup"], "art_landscape.before-style.py"
+        )
+        after = {
+            path.name: digest(path)
+            for path in sorted((self.root / "voice").glob("*.wav"))
+        }
+        self.assertEqual(before, after)
+
+    def test_native_landscape_art_is_copied_and_old_backups_are_not_overwritten(self):
+        source = self._cpu_source("paper", (238, 228, 202), style="paper")
+        script = self._add_native_landscape(source)
+        (self.root / "art_landscape.py").write_text(
+            "# current old landscape\n", encoding="utf-8"
+        )
+        (self.root / "art_landscape.before-style.py").write_text(
+            "# earlier backup\n", encoding="utf-8"
+        )
+        before = {
+            path.name: digest(path)
+            for path in sorted((self.root / "voice").glob("*.wav"))
+        }
+        manifest = run_trial(
+            self.film,
+            styles="paper",
+            sources=[f"paper={source}"],
+            landscape=True,
+        )
+        candidate_dir = self.root / ".style-trials" / "paper"
+        marker = json.loads(
+            (candidate_dir / ".style-trial.json").read_text(encoding="utf-8")
+        )
+        self.assertEqual(marker["landscape_art"], "landscape_draw.py")
+        self.assertTrue((candidate_dir / "landscape_draw.py").is_file())
+        self.assertTrue((candidate_dir / "preview" / "landscape.jpg").is_file())
+
+        select_trial(self.film, "paper")
+        selected = json.loads(self.film.read_text(encoding="utf-8"))
+        self.assertEqual(selected["landscape"], {"art": "landscape_draw.py"})
+        self.assertEqual(
+            (self.root / "landscape_draw.py").read_text(encoding="utf-8"),
+            script.read_text(encoding="utf-8"),
+        )
+        self.assertFalse((self.root / "art_landscape.py").exists())
+        self.assertEqual(
+            (self.root / "art_landscape.before-style.py").read_text(encoding="utf-8"),
+            "# earlier backup\n",
+        )
+        saved = json.loads(
+            (self.root / ".style-trials" / "manifest.json").read_text(encoding="utf-8")
+        )
+        backup_rel = saved["selected"]["landscape_backup"]
+        self.assertNotEqual(backup_rel, "art_landscape.before-style.py")
+        self.assertEqual(
+            (self.root / backup_rel).read_text(encoding="utf-8"),
+            "# current old landscape\n",
+        )
         after = {
             path.name: digest(path)
             for path in sorted((self.root / "voice").glob("*.wav"))
@@ -467,7 +572,14 @@ class StyleTrial(unittest.TestCase):
             check=False,
         )
         self.assertEqual(result.returncode, 0, result.stderr)
-        for option in ("--prepare", "--source", "--styles", "--select"):
+        for option in (
+            "--prepare",
+            "--source",
+            "--styles",
+            "--select",
+            "--landscape",
+            "--ppt",
+        ):
             self.assertIn(option, result.stdout)
 
 

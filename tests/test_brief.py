@@ -5,7 +5,13 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from engine.brief import SCHEMA, build_brief, infer_audience, infer_style
+from engine.brief import (
+    SCHEMA,
+    build_brief,
+    infer_audience,
+    infer_delivery,
+    infer_style,
+)
 from tools.brief import write_brief
 
 
@@ -56,6 +62,42 @@ class BriefExpansion(unittest.TestCase):
         self.assertEqual(infer_style("给小学三年级讲宇宙中的恒星")["mode"], "five-style-trial")
         self.assertEqual(infer_style("不要宇宙暗金，改用纸面工程手绘")["id"], "paper")
         self.assertEqual(infer_style("不要复古剪纸，改用羊皮纸")["name"], "手绘羊皮纸")
+        self.assertEqual(infer_style("不用国风工笔但是要做复古剪纸")["id"], "papercut")
+
+    def test_delivery_defaults_to_vertical_and_requires_explicit_additions(self):
+        self.assertEqual(
+            infer_delivery("给三年级做一条电路科普"),
+            {
+                "default_vertical": True,
+                "high_res_storyboard": True,
+                "landscape_video": False,
+                "lesson_ppt": False,
+            },
+        )
+        additions = infer_delivery("同时生成横屏视频和教学PPT")
+        self.assertTrue(additions["landscape_video"])
+        self.assertTrue(additions["lesson_ppt"])
+        self.assertTrue(additions["default_vertical"])
+        self.assertTrue(additions["high_res_storyboard"])
+
+    def test_delivery_negation_does_not_leak_across_clauses(self):
+        cases = {
+            "默认只交付竖屏视频和高清分镜，不要横屏视频，也不需要教学PPT": (
+                False,
+                False,
+            ),
+            "横屏不用，PPT不要": (False, False),
+            "横屏视频暂时不用": (False, False),
+            "教学课件不用做，但请同时生成横屏视频": (True, False),
+            "不要教学PPT，同时导出16:9横屏成片": (True, False),
+            "请同时导出横屏视频，但不要字幕": (True, False),
+            "横屏视频不交付，PPT要做": (False, True),
+        }
+        for request, (landscape, ppt) in cases.items():
+            with self.subTest(request=request):
+                result = infer_delivery(request)
+                self.assertEqual(result["landscape_video"], landscape)
+                self.assertEqual(result["lesson_ppt"], ppt)
 
     def test_audience_defaults_and_other_levels(self):
         self.assertEqual(infer_audience("做一条咖啡因科普")["label"], "大众科普观众")

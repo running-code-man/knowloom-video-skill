@@ -49,6 +49,23 @@ python tools/check.py build/first --bpm 120
 
 如果选题还没有指定画风，先不要为五种画风各复制一份工程，也不要用内容中立的演示页代替当前主题。把同一套 editorial `film.json` 和 WAV 准备好后，先运行 `python tools/style_trial.py <film.json> --prepare`；由 Agent 按逐镜契约完成当前课题的真实插画或 `art.py`，或用 `--source <编号>=<同课题已完成项目>` 复用既有画面。画面源齐全后运行 `style_trial.py <film.json>`，它会共用原 WAV 生成五套真实课题分镜和一个总览；选定后用 `--select <编号>` 直接提升该候选真实画面。缺画面时工具会报错，不会回退到占位模板。显式指定画风时仍直接使用 `snapcut.py --sheet`。完整规则见 [同音轨五风格试稿](style-trial.md)。
 
+## 高清分镜、横屏与教学 PPT
+
+完整交付使用 `--kit`。它默认在竖屏成片旁生成 `storyboard/9x16/01.png` 起的 2160×3840 高清竖版分镜、`contact-sheet.jpg` 和记录尺寸、倍率、SHA-256 与逐镜动画验收的 `manifest.json`；不默认生成横屏成片或 PPT。
+
+```shell
+# 默认：竖屏成片 + 高清竖版分镜
+python snapcut.py work/first/film.json --kit --out build/first
+
+# 用户明确要求“同时生成横屏视频”时追加
+python snapcut.py work/first/film.json --kit --landscape --out build/first
+
+# 用户明确要求“同时生成教学 PPT”时追加
+python snapcut.py work/first/film.json --kit --ppt --out build/first
+```
+
+追加横屏后，`build/first/landscape/` 内还有 1920×1080 的 `film.mp4`、`no-music.mp4`、`cover-16x9.jpg`、`captions.srt`、`cuts.json`、`sheet.jpg`、`publish.txt` 与 3840×2160 的 `storyboard/16x9/NN.png`。追加 PPT 后，根目录出现 `lesson.pptx` 和 `storyboard/slides-16x9/` 高清无字幕底图。竖屏、横屏、高清分镜与 PPT 共用同一份脚本、旁白与时间轴，不重新配音；PPT 右侧文字为原生可编辑对象，讲稿在演讲者备注，不嵌入音频。完整规则、原生横屏脚本接口与回退清单见 [高清分镜、16:9 横屏与教学 PPT](landscape-ppt.md)。
+
 ## 换成你自己的素材
 
 1. **写一句，录一句。** 每个 `shot` 对应一句录音。`text` 是单行字幕，含标点和空格共 1 至 18 个字符。删掉示例里的 `audio`，按顺序把录音放进 `work/first/voice/01.wav`、`02.wav` 等。想沿用手机录音文件名，可写 `"audio": "voice/开场.m4a"`。也可以为每镜补上要朗读的 `say`，按[离线配音教程](voice.md)先生成 WAV。

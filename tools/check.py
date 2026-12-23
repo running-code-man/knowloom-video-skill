@@ -10,6 +10,10 @@ from pathlib import Path
 import numpy as np
 
 FPS = 30
+FRAME_SIZES = {
+    (1080, 1920): (54, 96),
+    (1920, 1080): (96, 54),
+}
 
 
 def plan(path, bpm):
@@ -46,8 +50,13 @@ def check(path, expected):
     audio = next((s for s in streams if s["codec_type"] == "audio"), None)
     if not video or not audio or video["codec_name"] != "h264" or audio["codec_name"] != "aac":
         raise ValueError("成片需要 H.264 视频轨和 AAC 音轨")
-    if (video["width"], video["height"], Fraction(video["avg_frame_rate"])) != (1080, 1920, FPS):
-        raise ValueError("成片应为 1080×1920、30 fps")
+    size = (int(video["width"]), int(video["height"]))
+    if size not in FRAME_SIZES:
+        raise ValueError(f"成片应为 1080×1920 或 1920×1080，实际为 {size[0]}×{size[1]}")
+    if Fraction(video["avg_frame_rate"]) != FPS:
+        raise ValueError(f"成片应为 30 fps，实际为 {video['avg_frame_rate']}")
+    probe_w, probe_h = FRAME_SIZES[size]
+    block = probe_w * probe_h
     for stream in (video, audio):
         duration = float(stream["duration"])
         if not abs(duration - expected / FPS) <= 1 / FPS + 1e-6:
@@ -65,7 +74,7 @@ def check(path, expected):
         "-map",
         "0:v:0",
         "-vf",
-        "scale=54:96:flags=area,format=gray",
+        f"scale={probe_w}:{probe_h}:flags=area,format=gray",
         "-fps_mode",
         "passthrough",
         "-f",
@@ -75,8 +84,8 @@ def check(path, expected):
     previous = None
     count = still = longest = black = 0
     with subprocess.Popen(cmd, stdout=subprocess.PIPE) as proc:
-        while data := proc.stdout.read(54 * 96):
-            if len(data) != 54 * 96:
+        while data := proc.stdout.read(block):
+            if len(data) != block:
                 raise ValueError("未能解码完整帧")
             frame = np.frombuffer(data, dtype=np.uint8).astype(np.int16)
             if np.mean(frame <= 12) >= 0.99:
@@ -90,7 +99,10 @@ def check(path, expected):
             count += 1
         if proc.wait():
             raise ValueError("视频解码失败")
-    print(f"画面  H.264 1080×1920 {FPS} fps，{count} 帧，{video['duration']} s，黑帧 {black}")
+    print(
+        f"画面  H.264 {size[0]}×{size[1]} {FPS} fps，"
+        f"{count} 帧，{video['duration']} s，黑帧 {black}"
+    )
     if longest >= FPS:
         print(f"提示  最长近似静止画面 {longest / FPS:.2f} s，请确认是否有意定格")
     if count != expected:

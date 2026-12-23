@@ -1,6 +1,6 @@
 ---
 name: knowloom-video-skill
-description: 面向知识普及类科普视频创作的高效工具：用户可用一句自然语言点题，Skill 自动补全受众、知识点、科学边界、规格、动效与画风路由，再做成带重音字幕与素材卡点的 9:16 科普短片。所有风格统一采用固定舞台与局部知识动画；未指定画风时用同一份旁白生成五套风格试稿，再交付可复现的 MP4、SRT 和封面。
+description: 面向知识普及类科普视频创作的高效工具：用户可用一句自然语言点题，Skill 自动补全受众、知识点、科学边界、规格、动效与画风路由，再做成带重音字幕与素材卡点的 9:16 科普短片。所有风格统一采用固定舞台与局部知识动画；未指定画风时用同一份旁白生成五套风格试稿，再交付可复现的 MP4、SRT、封面与高清分镜，并可按需追加 16:9 横屏成片或可编辑教学 PPT。
 ---
 
 # Knowloom Video Skill
@@ -15,6 +15,17 @@ description: 面向知识普及类科普视频创作的高效工具：用户可�
 2. 把 `editorial` 扩写成课题专属内容：开场反差、核心目标、必须讲清的知识点、准确表述、常见误解、生活实例、必要安全提醒、局部教学动作和可核查来源，完成后把 `status` 改为 `ready`。这些事实必须随选题研究，不把某个示例领域的规则套到其他主题。
 3. 用户明确说出的时长、画幅、受众、音色、风格或制作阶段优先于默认值；只有选题或成品用途无法判断时才问最小澄清问题，不因缺少可选偏好而停下。
 4. 把扩写留在 `brief.json` 供制作与验收使用；向用户只汇报简短结论和真正需要决定的事项，不倾倒长提示词或整份 JSON。
+
+## 追加交付路由
+
+默认只交付竖屏成片及高清竖版分镜；横屏与 PPT 是按需追加项，不因用户没说“不要”就默认生成。
+
+- **默认成片**：运行 `python snapcut.py <film.json> --kit --out <成片目录>`。除竖屏 MP4、封面、字幕、切点表和发布文案外，生成 `storyboard/9x16/NN.png`（2160×3840）、`storyboard/contact-sheet.jpg` 和 `storyboard/manifest.json`。
+- **明确要求同时生成 16:9 横屏视频**：运行 `python snapcut.py <film.json> --kit --landscape --out <成片目录>`。另有 `landscape/film.mp4`、`landscape/no-music.mp4`、`landscape/cover-16x9.jpg`、横屏字幕/切点/发布文案，以及 `landscape/storyboard/16x9/NN.png`（3840×2160）和该目录下的清单。
+- **明确要求同时生成教学 PPT**：运行 `python snapcut.py <film.json> --kit --ppt --out <成片目录>`。另有 `lesson.pptx`、`storyboard/slides-16x9/` 高清无字幕底图与 PPT 预览拼图；PPT 每页使用原生可编辑文本框，讲稿放在演讲者备注，不嵌入音频，也不自动播放。
+- 两项都明确要求时可同时传 `--landscape --ppt`。`--landscape`、`--ppt` 只能追加到完整 `--kit`；`--sheet` 与 `--pilot` 不生成 PPT 或正式追加交付。
+- 竖屏、横屏、高清分镜与 PPT 始终复用同一份 `film.json`、分句 WAV、`key_at`、BPM 和时间轴，不重新配音。横屏既可使用项目声明的原生 `art_landscape.py`，也可由完整竖版固定舞台合成；原生画稿缺失声明目标或验收失败时按 [横屏与教学 PPT](docs/landscape-ppt.md) 的整套回退规则处理。
+- `tools/brief.py` 会把自然语言中的追加交付意图记录到 `brief.json.delivery`；执行时以用户最终明确要求为准，不把旧项目文件路径当成本次授权。
 
 ## 全局动效硬约束
 
@@ -40,6 +51,7 @@ description: 面向知识普及类科普视频创作的高效工具：用户可�
 
 - 用户明确指定一个内置或已有画风时，直接按该画风建工程并沿用原流程，不生成候选试稿。
 - 用户没有指定画风时，先把同一份 editorial `film.json` 和分句 WAV 定稿一次。先运行 `python tools/style_trial.py <film.json> --prepare`，在 `trial-sources/<编号>/` 得到逐镜绘制契约；随后 Agent 必须为所需候选手工完成**当前课题的真实分镜画面**：Silk 候选项绘制真实 `art/` 插画并在 `film.json` 声明 `worlds`，Paper/Papercut 候选项编写真实 `art.py` 与逐镜 `scene`。也可用 `--source <编号>=<同课题已完成项目目录>` 复用同课题既有画面。只有真实课题画面源齐全后才运行 `python tools/style_trial.py <film.json>`；缺失时工具直接报错，绝不回退到内容中立占位模板。向用户展示 `.style-trials/style-options.jpg` 与各候选 `preview/sheet.jpg`，等待选定；不要替用户决定，也不要为五套候选重新配音或复制 WAV。
+- 若候选阶段也需要直观比较追加交付效果，可在生成试稿时加 `--landscape` 或 `--ppt`，分别得到每个候选的 `preview/landscape.jpg` 与 `preview/ppt.jpg`；它们只是版式预览，不导出正式成片或课件。`--prepare`、`--select` 不与这两个追加标志同用。
 - 用户选定后运行 `python tools/style_trial.py <film.json> --select <编号>`。可用编号为 `guofeng`、`cosmic-amber`、`deep-sea`、`papercut`、`paper`。提升的是已经通过当前课题校验与固定舞台/局部动画像素验收的真实分镜画面、`art.py` 或 `art/`，不是视觉语法占位；`--select` 会在临时目录重新渲染候选，静态画面或复验失败时拒绝提升。
 - 每个试稿候选都会写入 `locked / local` 动效契约，并在标记与清单中记录 `animation_verified: true` 和 `animation_gate: fixed-stage-local`；旧的静态候选不会并入新的试稿清单，也不能被提升。画风差异不改变固定舞台规则。
 - 选择规则、共享字段、备份、清单和分发打包见 [同音轨五风格试稿](docs/style-trial.md)。
@@ -48,5 +60,5 @@ description: 面向知识普及类科普视频创作的高效工具：用户可�
 
 1. 拿到分句录音后按顺序存入 voice/01.wav 等。需要合成或换声时，按 [配音说明](docs/voice.md) 使用 tools/speak.py：默认 `auto` 模式在 `config/voice.json` 完整且 `DASHSCOPE_API_KEY` 可用时优先调用千问 `qwen-audio-3.0-tts-plus`；缺少配置、密钥失效或请求失败时回退到现有 Kokoro 流程（回退需提供 `--model`，也可用 `--provider qwen|kokoro` 显式选择）。换音频要重做 key_at，时间从裁掉首尾静音后的句首算起。用 tools/align.py 查对重音并复核同音字。若采用估时，在交付时说明。
 2. 运行 `python snapcut.py <film.json> --sheet --out <预览目录>` 核对画面与字幕。需要看节奏时加做 `python snapcut.py <film.json> --pilot 6 --out <试片目录>`，预览会延伸至完整分句。用户只要试片时就交付试片。要求完整成片时继续渲染。
-3. 运行 `python snapcut.py <film.json> --kit --out <成片目录>` 和 `python tools/check.py <成片目录> --bpm <项目BPM>`。检查字幕是否压住动作，运动有没有跳变，人声是否被配乐淹没。切点误差针对分句计划，素材插入另看 cuts.json 中的 key_frame。
-4. 交付成片与可修改的工程，标明合成音、插画来源及需复核的字音。涉及上传或公开发布时，以用户授权的账号、仓库和范围为准。
+3. 按“追加交付路由”运行 `python snapcut.py <film.json> --kit --out <成片目录>`；仅在用户明确要求时追加 `--landscape`、`--ppt`。再运行 `python tools/check.py <成片目录> --bpm <项目BPM>`；有横屏时运行 `python tools/check.py <成片目录>/landscape --bpm <项目BPM>`。检查字幕是否压住动作，运动有没有跳变，人声是否被配乐淹没，并列核对横竖画幅的尺寸、帧率、编码、时长、音频峰值、黑帧与切点。切点误差针对分句计划，素材插入另看 `cuts.json` 中的 `key_frame`。
+4. 交付成片、高清分镜及可修改的工程，标明合成音、插画来源及需复核的字音。只有用户明确要求时才交付横屏成片、横屏高清分镜或教学 PPT。涉及上传或公开发布时，以用户授权的账号、仓库和范围为准。
