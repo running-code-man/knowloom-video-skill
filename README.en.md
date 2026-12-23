@@ -32,7 +32,7 @@ All **5 full-length demos** include pre-generated voice tracks and render straig
 
 | Classical Silk · [8,000-Year Spring](examples/spring) | Cosmic Chiaroscuro · [100,000-Year Photon](examples/photon) | Abyssal Bioluminescence · [Mariana Trench](examples/abyss) | Cut-Paper Vector · [Wagon-Wheel Illusion](examples/wheel) | Hand-Drawn Parchment · [Why Shadows Follow You](examples/paper) |
 | :---: | :---: | :---: | :---: | :---: |
-| ![Spring demo GIF](docs/spring.gif) | ![Photon demo GIF](docs/photon.gif) | ![Abyss demo GIF](docs/abyss.gif) | ![Wheel demo GIF](docs/wheel.gif) | ![Shadow explainer storyboard](docs/paper-sheet.jpg) |
+| ![Spring demo GIF](docs/spring.gif) | ![Photon demo GIF](docs/photon.gif) | ![Abyss demo GIF](docs/abyss.gif) | ![Wheel demo GIF](docs/wheel.gif) | ![Shadow explainer demo GIF](docs/paper.gif) |
 | Fixed-stage illustrated cuts · local title and counter reveals | **100% JSON-driven** · amber chiaroscuro · local title and counter reveals | **100% JSON-driven** · cyan abyss · local title and counter reveals | **Pure CPU vector rendering** · rotating spokes · angle comparison | **Fixed camera** · warm paper grain · vermilion accents · local teaching motion |
 | [▶ Watch MP4](docs/spring.mp4) · [JSON](examples/spring/film.json) | [Physics Notes](examples/photon/sources.md) · [JSON](examples/photon/film.json) | [Oceanography Notes](examples/abyss/sources.md) · [JSON](examples/abyss/film.json) | [Sampling Notes](examples/wheel/sources.md) · [JSON](examples/wheel/film.json) | [Light Notes](examples/paper/sources.md) · [JSON](examples/paper/film.json) · [Style Guide](docs/paper-style.md) |
 

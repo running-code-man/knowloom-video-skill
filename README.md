@@ -36,7 +36,7 @@
 
 | 国风工笔 · [《八千岁为春》](examples/spring) | 宇宙暗金 · [《一粒光子的十万年》](examples/photon) | 深海荧光 · [《潜入马里亚纳海沟》](examples/abyss) | 复古剪纸 · [《车轮为什么会倒转》](examples/wheel) | 手绘羊皮纸 · [《影子为什么跟着你走》](examples/paper) |
 | :---: | :---: | :---: | :---: | :---: |
-| ![八千岁为春动图预览](docs/spring.gif) | ![一粒光子的十万年动图预览](docs/photon.gif) | ![潜入马里亚纳海沟动图预览](docs/abyss.gif) | ![车轮为什么会倒转动图预览](docs/wheel.gif) | ![影子为什么跟着你走分镜预览](docs/paper-sheet.jpg) |
+| ![八千岁为春动图预览](docs/spring.gif) | ![一粒光子的十万年动图预览](docs/photon.gif) | ![潜入马里亚纳海沟动图预览](docs/abyss.gif) | ![车轮为什么会倒转动图预览](docs/wheel.gif) | ![影子为什么跟着你走动图预览](docs/paper.gif) |
 | 固定舞台 · 青绿山水 · 局部题字与计数 | **纯 JSON 驱动** · 琥珀暗金 · 局部题字与计数 | **纯 JSON 驱动** · 深海荧光 · 局部题字与计数 | **纯 CPU 矢量渲染** · 轮辐旋转 · 角度对照 | **固定机位** · 米黄纸纹 · 朱红重点 · 局部教学动画 |
 | [▶ 有声成片 MP4](docs/spring.mp4) · [源码](examples/spring/film.json) | [物理依据](examples/photon/sources.md) · [源码](examples/photon/film.json) | [海洋依据](examples/abyss/sources.md) · [源码](examples/abyss/film.json) | [原理拆解](examples/wheel/sources.md) · [源码](examples/wheel/film.json) | [光影依据](examples/paper/sources.md) · [源码](examples/paper/film.json) · [风格规范](docs/paper-style.md) |
 
