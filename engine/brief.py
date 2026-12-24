@@ -18,7 +18,6 @@ DEFAULT_FORMAT = {
     "fps": 30,
     "bpm": 100,
     "target_seconds": [75, 90],
-    "shots": [14, 18],
 }
 
 SUBTITLE_RULES = {
@@ -58,6 +57,8 @@ STYLE_ALIASES = (
 NEGATIONS = (
     "不要",
     "不用",
+    "不是",
+    "并非",
     "别用",
     "别做",
     "别生成",
@@ -65,6 +66,7 @@ NEGATIONS = (
     "别加",
     "不做",
     "不生成",
+    "不渲染",
     "不输出",
     "不交付",
     "不加",
@@ -200,16 +202,107 @@ def _negated(text, start, end=None):
     return bool(_POST_NEGATION.match(suffix))
 
 
+_CN_COUNTS = {
+    "零": 0,
+    "一": 1,
+    "二": 2,
+    "两": 2,
+    "三": 3,
+    "四": 4,
+    "五": 5,
+    "六": 6,
+    "七": 7,
+    "八": 8,
+    "九": 9,
+}
+_CN_NUMERALS = "零一二两三四五六七八九十百"
+_SHOT_REFERENCE = re.compile(
+    rf"(?:最前|最后|第|前|后)(?:第)?"
+    rf"(?:\d+|[{_CN_NUMERALS}]+)"
+    rf"(?:(?:、|和|与|及|到|至|~|～|-|—)(?:第)?"
+    rf"(?:\d+|[{_CN_NUMERALS}]+))*"
+    r"(?:个)?(?:分镜|镜头|镜)"
+)
+_SHOT_COUNT = re.compile(
+    rf"(?<![第前后0-9{_CN_NUMERALS}])"
+    rf"(\d+|[{_CN_NUMERALS}]+)"
+    r"(?:个)?(?:分镜|镜头|镜)"
+)
+
+
+def _parse_count(raw):
+    if raw.isdigit():
+        return int(raw)
+    total = current = 0
+    for char in raw:
+        if char in _CN_COUNTS:
+            current = _CN_COUNTS[char]
+        elif char == "十":
+            total += (current or 1) * 10
+            current = 0
+        elif char == "百":
+            total += (current or 1) * 100
+            current = 0
+        else:
+            return None
+    return total + current
+
+
+def infer_shot_plan(request):
+    """Use an explicit total when given; otherwise let the topic determine it."""
+    text = _normalize(request)
+    text = _SHOT_REFERENCE.sub(lambda match: " " * len(match.group()), text)
+    explicit = []
+    for match in _SHOT_COUNT.finditer(text):
+        if _negated(text, match.start(), match.end()):
+            continue
+        count = _parse_count(match.group(1))
+        if count is not None and 1 <= count <= 999:
+            explicit.append(count)
+    if explicit:
+        return {
+            "mode": "explicit",
+            "target": explicit[-1],
+            "source": "request",
+        }
+    return {
+        "mode": "adaptive",
+        "target": None,
+        "source": "topic-complexity",
+    }
+
+
 LANDSCAPE_TARGET = re.compile(
-    r"(?:横屏|横版)(?:视频|版|成片)?|16[:：]9(?:横屏|横版)?(?:视频|成片|版)?"
+    r"(?:横屏|横版)"
+    r"(?!(?:的)?(?:版)?(?:教学)?(?:pptx?|课件|演示文稿|幻灯片)|(?:的)?slides?)"
+    r"(?:视频|版|成片)?|"
+    r"16[:：]9"
+    r"(?!(?:(?:横屏|横版)(?:版)?)?(?:的)?(?:版)?(?:教学)?"
+    r"(?:pptx?|课件|演示文稿|幻灯片)|(?:(?:横屏|横版)(?:版)?)?(?:的)?slides?)"
+    r"(?:(?:横屏|横版)(?:视频|版|成片)?|(?:视频|成片|版))"
 )
 PPT_TARGET = re.compile(
     r"(?:教学)?(?:pptx?|课件|演示文稿|幻灯片)|slides?"
 )
+VIDEO_TARGET = re.compile(r"(?:横屏|横版|竖屏)?(?:视频|成片|短片)|mp4")
 DELIVERY_ACTIONS = re.compile(
     r"同时|一并|追加|额外|另外|附带|加做|再加|另做|另出|再生成|"
     r"生成|产出|输出|交付|导出|制作|做成|做一个|做一份|需要|只要|"
-    r"要做|还要|也要|都要|一起|加一|加上|配一|配套|横竖屏|给我|来一份"
+    r"要做|还要|也要|都要|一起|加一|加上|配一|配套|横竖屏|给我|来一份|"
+    r"即可|就行|就够了"
+)
+PPT_ONLY_PREFIX = re.compile(
+    r"(?:"
+    r"(?:只|仅)(?:仅)?(?:想|要|需要|需|生成|制作|做|交付|输出|导出|保留|留|用)|"
+    r"单独(?:生成|制作|做|交付|输出|导出)"
+    r")"
+    r"[^，,。；;！!？?\n]{0,24}$"
+)
+PPT_ONLY_SUFFIX = re.compile(
+    r"^(?:即可|就行|就够了|足够|单独(?:生成|交付|输出)?|only)"
+)
+PPT_OBJECT_CONTEXT = re.compile(
+    r"^(?:的)?(?:备注|文字|标题|页码|样式|格式|母版|字体|背景|图片|内容|页面)"
 )
 
 
@@ -223,14 +316,51 @@ def _delivery_requested(text, targets):
     return False
 
 
+def _target_negated(text, targets):
+    return any(
+        _negated(text, match.start(), match.end())
+        for match in targets.finditer(text)
+    )
+
+
+def _ppt_only_requested(text):
+    """Recognize an explicit request whose only deliverable is the deck."""
+    for match in PPT_TARGET.finditer(text):
+        if _negated(text, match.start(), match.end()):
+            continue
+        left, right = _clause_bounds(text, match.start(), match.end())
+        after = text[match.end():right].strip(" ：:为")
+        if PPT_OBJECT_CONTEXT.match(after):
+            continue
+        before = text[left:match.start()]
+        if (
+            PPT_ONLY_PREFIX.search(before)
+            or PPT_ONLY_SUFFIX.match(after)
+            or before.endswith("only")
+        ):
+            return True
+    return False
+
+
 def infer_delivery(request):
     """Infer additive deliverables; landscape and PPT require explicit intent."""
     text = _normalize(request)
+    landscape_video = _delivery_requested(text, LANDSCAPE_TARGET)
+    lesson_ppt = _delivery_requested(text, PPT_TARGET)
+    other_video = _delivery_requested(text, VIDEO_TARGET)
+    video_declined = _target_negated(text, VIDEO_TARGET)
+    ppt_only = (
+        lesson_ppt
+        and not landscape_video
+        and not other_video
+        and (_ppt_only_requested(text) or video_declined)
+    )
     return {
-        "default_vertical": True,
-        "high_res_storyboard": True,
-        "landscape_video": _delivery_requested(text, LANDSCAPE_TARGET),
-        "lesson_ppt": _delivery_requested(text, PPT_TARGET),
+        "default_vertical": not ppt_only,
+        "high_res_storyboard": not ppt_only,
+        "landscape_video": landscape_video,
+        "lesson_ppt": lesson_ppt,
+        "ppt_only": ppt_only,
     }
 
 
@@ -303,6 +433,7 @@ def build_brief(request, title=None):
             "sources": [],
         },
         "format": deepcopy(DEFAULT_FORMAT),
+        "shot_plan": infer_shot_plan(request),
         "subtitles": deepcopy(SUBTITLE_RULES),
         "motion": deepcopy(MOTION),
         "delivery": infer_delivery(request),

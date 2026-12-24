@@ -62,9 +62,14 @@ python snapcut.py work/first/film.json --kit --landscape --out build/first
 
 # 用户明确要求“同时生成教学 PPT”时追加
 python snapcut.py work/first/film.json --kit --ppt --out build/first
+
+# 用户明确要求“只生成教学 PPT，不渲染任何视频”时独立导出
+python snapcut.py work/first/film.json --ppt-only --out build/first-ppt
 ```
 
-追加横屏后，`build/first/landscape/` 内还有 1920×1080 的 `film.mp4`、`no-music.mp4`、`cover-16x9.jpg`、`captions.srt`、`cuts.json`、`sheet.jpg`、`publish.txt` 与 3840×2160 的 `storyboard/16x9/NN.png`。追加 PPT 后，根目录出现 `lesson.pptx` 和 `storyboard/slides-16x9/` 高清无字幕底图。竖屏、横屏、高清分镜与 PPT 共用同一份脚本、旁白与时间轴，不重新配音；PPT 右侧文字为原生可编辑对象，讲稿在演讲者备注，不嵌入音频。完整规则、原生横屏脚本接口与回退清单见 [高清分镜、16:9 横屏与教学 PPT](landscape-ppt.md)。
+追加横屏后，`build/first/landscape/` 内还有 1920×1080 的 `film.mp4`、`no-music.mp4`、`cover-16x9.jpg`、`captions.srt`、`cuts.json`、`sheet.jpg`、`publish.txt` 与 3840×2160 的 `storyboard/16x9/NN.png`。追加 PPT 后，根目录出现 `lesson.pptx` 和高清无字幕底图：有原生横屏画稿时是 `storyboard/slides-16x9/`（16:9），否则是 `storyboard/slides-9x16/`（9:16）。PPT 为纯图片模式，每镜一页且页面只有一个铺满页面的分镜图片，不叠加标题、关键词、页码、渐变、装饰、字幕或封面；完整讲稿与从 `brief.json.editorial` 筛选的拓展知识只放在演讲者备注。竖屏、横屏、高清分镜与 PPT 共用同一份脚本、旁白与时间轴，不重新配音。完整规则、原生横屏脚本接口与回退清单见 [高清分镜、16:9 横屏与教学 PPT](landscape-ppt.md)。
+
+使用 `--ppt-only` 时不生成任何视频、字幕、切点表、封面、发布文案或竖屏高清分镜，只写出 `lesson.pptx`、对应画幅的 `storyboard/slides-16x9/` 或 `slides-9x16/`、`storyboard/slides-contact-sheet.jpg` 与 `storyboard/manifest.json`；它不需要 FFmpeg，但仍会读取分句 WAV 并完成固定舞台与局部动画验收。
 
 ## 换成你自己的素材
 

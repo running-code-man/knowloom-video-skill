@@ -345,49 +345,6 @@ def caption(image: Image.Image, cut, k: int):
     image.paste(layer, (x, y), layer)
 
 
-def slide_base(portrait: Image.Image, project: dict, cut, index: int, total: int):
-    """Build a 3840x2160 image-only PPT background from a clean portrait frame.
-
-    The complete vertical artwork stays on the left.  The right teaching panel
-    is intentionally free of baked semantic text so PowerPoint can place
-    editable native text boxes above this background.
-    """
-    if portrait.size != (design.SIZE[0], design.SIZE[1]):
-        raise ValueError(
-            f"PPT 底图需要完整竖版画面 {design.SIZE[0]}x{design.SIZE[1]}，"
-            f"实际为 {portrait.width}x{portrait.height}"
-        )
-    width, height = 3840, 2160
-    theme = palette(portrait)
-    canvas = Image.new("RGB", (width, height), theme["canvas"])
-    pen = ImageDraw.Draw(canvas)
-    art_width = 1216
-    fitted = portrait.convert("RGB").resize(
-        (art_width, height), Image.Resampling.LANCZOS
-    )
-    canvas.paste(fitted, (0, 0))
-    pen.rectangle((art_width, 0, art_width + 8, height), fill=theme["accent"])
-    pen.rectangle((0, 0, art_width - 1, height - 1), outline=theme["border"], width=8)
-    # Decorative panel only.  All titles, shot labels, teaching text, and key
-    # emphasis are added as editable PowerPoint objects.
-    pen.rounded_rectangle(
-        (1320, 76, 3760, 2084),
-        radius=24,
-        fill=theme["panel"],
-        outline=theme["border"],
-        width=8,
-    )
-    pen.rounded_rectangle(
-        (1364, 120, 3716, 2040),
-        radius=16,
-        outline=theme["border"],
-        width=4,
-    )
-    pen.line((1512, 420, 3568, 420), fill=theme["border"], width=5)
-    pen.line((1512, 1640, 3568, 1640), fill=theme["border"], width=5)
-    return canvas, theme
-
-
 def contact_sheet(
     images,
     labels,

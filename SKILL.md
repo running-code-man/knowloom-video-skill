@@ -1,6 +1,6 @@
 ---
 name: knowloom-video-skill
-description: 面向知识普及类科普视频创作的高效工具：用户可用一句自然语言点题，Skill 自动补全受众、知识点、科学边界、规格、动效与画风路由，再做成带重音字幕与素材卡点的 9:16 科普短片。所有风格统一采用固定舞台与局部知识动画；未指定画风时用同一份旁白生成五套风格试稿，再交付可复现的 MP4、SRT、封面与高清分镜，并可按需追加 16:9 横屏成片或可编辑教学 PPT。
+description: 面向知识普及类科普视频创作的高效工具：用户可用一句自然语言点题，Skill 自动补全受众、知识点、科学边界、规格、动效与画风路由，再做成带重音字幕与素材卡点的 9:16 科普短片。所有风格统一采用固定舞台与局部知识动画；未指定画风时用同一份旁白生成五套风格试稿，再交付可复现的 MP4、SRT、封面与高清分镜，并可按需追加 16:9 横屏成片或附教师拓展备注的纯图教学 PPT。
 ---
 
 # Knowloom Video Skill
@@ -12,7 +12,7 @@ description: 面向知识普及类科普视频创作的高效工具：用户可�
 用户只需说清主题和受众，有偏好时再补一句；不要要求用户预先写出画幅、字幕、动效、配音、风格试稿或科学校对细则。收到简短需求后，按 [一句话需求与内部扩写](docs/brief-expansion.md) 在内部完成制作简报。
 
 1. 先运行 `python tools/brief.py "<用户原话>" --out <项目目录>/brief.json`。工具会标准化受众、默认规格、固定舞台、配音复用与画风路由。
-2. 把 `editorial` 扩写成课题专属内容：开场反差、核心目标、必须讲清的知识点、准确表述、常见误解、生活实例、必要安全提醒、局部教学动作和可核查来源，完成后把 `status` 改为 `ready`。这些事实必须随选题研究，不把某个示例领域的规则套到其他主题。
+2. 把 `editorial` 扩写成课题专属内容：开场反差、核心目标、必须讲清的知识点、准确表述、常见误解、生活实例、必要安全提醒、局部教学动作和可核查来源。分镜数量由知识点、实验步骤、图解阅读和内容节奏自适应决定，不套用统一的 14–18 镜或固定 16 镜；用户明确指定总镜数时优先遵从。完成扩写后把实际计划镜数写入 `brief.json.shot_plan.target`，再把 `status` 改为 `ready`。这些事实必须随选题研究，不把某个示例领域的规则套到其他主题。
 3. 用户明确说出的时长、画幅、受众、音色、风格或制作阶段优先于默认值；只有选题或成品用途无法判断时才问最小澄清问题，不因缺少可选偏好而停下。
 4. 把扩写留在 `brief.json` 供制作与验收使用；向用户只汇报简短结论和真正需要决定的事项，不倾倒长提示词或整份 JSON。
 
@@ -22,10 +22,12 @@ description: 面向知识普及类科普视频创作的高效工具：用户可�
 
 - **默认成片**：运行 `python snapcut.py <film.json> --kit --out <成片目录>`。除竖屏 MP4、封面、字幕、切点表和发布文案外，生成 `storyboard/9x16/NN.png`（2160×3840）、`storyboard/contact-sheet.jpg` 和 `storyboard/manifest.json`。
 - **明确要求同时生成 16:9 横屏视频**：运行 `python snapcut.py <film.json> --kit --landscape --out <成片目录>`。另有 `landscape/film.mp4`、`landscape/no-music.mp4`、`landscape/cover-16x9.jpg`、横屏字幕/切点/发布文案，以及 `landscape/storyboard/16x9/NN.png`（3840×2160）和该目录下的清单。
-- **明确要求同时生成教学 PPT**：运行 `python snapcut.py <film.json> --kit --ppt --out <成片目录>`。另有 `lesson.pptx`、`storyboard/slides-16x9/` 高清无字幕底图与 PPT 预览拼图；PPT 每页使用原生可编辑文本框，讲稿放在演讲者备注，不嵌入音频，也不自动播放。
+- **明确要求同时生成教学 PPT**：运行 `python snapcut.py <film.json> --kit --ppt --out <成片目录>`。另有 `lesson.pptx`、对应高清无字幕底图目录与 PPT 预览拼图。PPT 为纯图片模式：每镜一页，每页只有一个铺满页面的高清分镜图片对象；不生成封面页，不叠加标题、主题句、关键词、页码、渐变、装饰或视频字幕。项目有通过验收的原生横屏画稿时输出 16:9 与 `storyboard/slides-16x9/`（3840×2160）；否则保留完整竖版构图，输出 9:16 与 `storyboard/slides-9x16/`（2160×3840），绝不横裁竖图后硬放大。演讲者备注继续提供完整旁白，并自动从 `brief.json.editorial` 补充本页相关拓展知识、准确表述边界、易错点纠正、生活实例、安全提醒、画面讲解提示与查证来源。PPT 不嵌入音频，也不自动播放。
+- **只生成教学 PPT、不渲染任何视频**：运行 `python snapcut.py <film.json> --ppt-only --out <课件目录>`。这是独立交付入口，不需要 `--kit`，不检查或调用 FFmpeg，不生成任何 MP4、无配乐版、字幕、切点表、封面、发布文案、`sheet.jpg`、竖屏高清分镜或 `landscape/`；只写出 `lesson.pptx`、对应画幅的 `storyboard/slides-16x9/` 或 `storyboard/slides-9x16/`、`storyboard/slides-contact-sheet.jpg` 和 `storyboard/manifest.json`。它仍复用已有分句 WAV、`key_at`、BPM 与时间轴，仍执行固定舞台/局部动画像素验收与教师备注筛选。纯内部解码要求分句为未压缩 PCM WAV（本 Skill 的语音合成产物满足）；16:9 页面仍以通过验收的原生横屏画稿为条件，否则输出完整 9:16。
 - 两项都明确要求时可同时传 `--landscape --ppt`。`--landscape`、`--ppt` 只能追加到完整 `--kit`；`--sheet` 与 `--pilot` 不生成 PPT 或正式追加交付。
-- 竖屏、横屏、高清分镜与 PPT 始终复用同一份 `film.json`、分句 WAV、`key_at`、BPM 和时间轴，不重新配音。横屏既可使用项目声明的原生 `art_landscape.py`，也可由完整竖版固定舞台合成；原生画稿缺失声明目标或验收失败时按 [横屏与教学 PPT](docs/landscape-ppt.md) 的整套回退规则处理。
-- `tools/brief.py` 会把自然语言中的追加交付意图记录到 `brief.json.delivery`；执行时以用户最终明确要求为准，不把旧项目文件路径当成本次授权。
+- `--ppt-only` 只能独立使用，不能与 `--sheet`、`--pilot`、`--kit`、`--landscape` 或 `--ppt` 同用；它不会删除目标目录中已有的成片文件，需要干净交付时请使用新的输出目录。用户说“只生成教学 PPT / 只要课件 / 不渲染任何视频”时走此入口，不要先渲染成片。
+- 竖屏、横屏、高清分镜与 PPT 始终复用同一份 `film.json`、分句 WAV、`key_at`、BPM 和时间轴，不重新配音。横屏既可使用项目声明的原生 `art_landscape.py`，也可由完整竖版固定舞台合成；原生画稿缺失声明目标或验收失败时按 [横屏与教学 PPT](docs/landscape-ppt.md) 的整套回退规则处理。PPT 不采用“竖屏加右侧文字区”，也不把竖图横裁成 16:9：优先使用通过验收的原生横屏无字幕稳定帧；没有原生画稿时，整张竖版稳定帧以 9:16 页面铺满保留完整构图。
+- `tools/brief.py` 会把自然语言中的交付意图记录到 `brief.json.delivery`，其中 `ppt_only: true` 表示只交付教学 PPT；执行时以用户最终明确要求为准，不把旧项目文件路径当成本次授权。
 
 ## 全局动效硬约束
 
@@ -60,5 +62,5 @@ description: 面向知识普及类科普视频创作的高效工具：用户可�
 
 1. 拿到分句录音后按顺序存入 voice/01.wav 等。需要合成或换声时，按 [配音说明](docs/voice.md) 使用 tools/speak.py：默认 `auto` 模式在 `config/voice.json` 完整且 `DASHSCOPE_API_KEY` 可用时优先调用千问 `qwen-audio-3.0-tts-plus`；缺少配置、密钥失效或请求失败时回退到现有 Kokoro 流程（回退需提供 `--model`，也可用 `--provider qwen|kokoro` 显式选择）。换音频要重做 key_at，时间从裁掉首尾静音后的句首算起。用 tools/align.py 查对重音并复核同音字。若采用估时，在交付时说明。
 2. 运行 `python snapcut.py <film.json> --sheet --out <预览目录>` 核对画面与字幕。需要看节奏时加做 `python snapcut.py <film.json> --pilot 6 --out <试片目录>`，预览会延伸至完整分句。用户只要试片时就交付试片。要求完整成片时继续渲染。
-3. 按“追加交付路由”运行 `python snapcut.py <film.json> --kit --out <成片目录>`；仅在用户明确要求时追加 `--landscape`、`--ppt`。再运行 `python tools/check.py <成片目录> --bpm <项目BPM>`；有横屏时运行 `python tools/check.py <成片目录>/landscape --bpm <项目BPM>`。检查字幕是否压住动作，运动有没有跳变，人声是否被配乐淹没，并列核对横竖画幅的尺寸、帧率、编码、时长、音频峰值、黑帧与切点。切点误差针对分句计划，素材插入另看 `cuts.json` 中的 `key_frame`。
+3. 按“追加交付路由”运行 `python snapcut.py <film.json> --kit --out <成片目录>`；仅在用户明确要求时追加 `--landscape`、`--ppt`。用户只要教学 PPT 且明确不渲染视频时，改运行 `python snapcut.py <film.json> --ppt-only --out <课件目录>`。成片模式再运行 `python tools/check.py <成片目录> --bpm <项目BPM>`；有横屏时运行 `python tools/check.py <成片目录>/landscape --bpm <项目BPM>`。检查字幕是否压住动作，运动有没有跳变，人声是否被配乐淹没，并列核对横竖画幅的尺寸、帧率、编码、时长、音频峰值、黑帧与切点。切点误差针对分句计划，素材插入另看 `cuts.json` 中的 `key_frame`。PPT-only 没有视频可查，改为核对 `lesson.pptx` 的页数、页面比例、每页单一铺满图片与备注，以及 `storyboard/manifest.json` 的尺寸、倍率和纯图标记。
 4. 交付成片、高清分镜及可修改的工程，标明合成音、插画来源及需复核的字音。只有用户明确要求时才交付横屏成片、横屏高清分镜或教学 PPT。涉及上传或公开发布时，以用户授权的账号、仓库和范围为准。

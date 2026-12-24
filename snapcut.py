@@ -233,12 +233,12 @@ def encoder(path, audio, size=(1080, 1920)):
                 proc.kill()
 
 
-def _prepare(film: Path, pilot=None):
+def _prepare(film: Path, pilot=None, offline=False):
     project = json.loads(film.read_text(encoding="utf-8-sig"))
     policy = resolve_motion(project)
     load_art.cache_clear()
     _load_frame_script.cache_clear()
-    cuts = timeline(project, film.parent, pilot)
+    cuts = timeline(project, film.parent, pilot, offline=offline)
     style = project.get("style", "drive")
     journey = None
     if style == "silk":
@@ -559,26 +559,54 @@ def _mux_no_music(movie: Path, dry_wav: Path, target: Path):
     )
 
 
-def _export_ppt(prepared, root: Path, out: Path):
+def _export_ppt(prepared, root: Path, out: Path, landscape_plan=None):
     from tools import deck
 
-    def frame_provider(index, cut):
-        return _portrait_still(prepared, root, index, cut)
+    plan = landscape_plan
+    if plan is None and landscape_engine.native_script(
+        prepared["project"], root
+    ) is not None:
+        plan = _prepare_landscape(prepared, root)
+    if plan is not None and plan["mode"] == "native":
+        source_kind = "native"
 
+        def frame_provider(index, cut):
+            return _landscape_still(prepared, plan, root, index, cut)
+
+    else:
+        source_kind = "portrait"
+
+        def frame_provider(index, cut):
+            return _portrait_still(prepared, root, index, cut)
+
+    brief = deck.load_project_brief(root)
     assets, manifest = deck.export_ppt_assets(
         prepared["cuts"],
         prepared["project"],
         frame_provider,
         out,
         animation_reports=prepared["animation_reports"],
+        brief=brief,
+        source_kind=source_kind,
     )
     deck.build_lesson_deck(
         prepared["cuts"],
         prepared["project"],
         assets,
         out / "lesson.pptx",
+        brief=brief,
     )
     return manifest, out / "lesson.pptx"
+
+
+def export_ppt_only(film: Path, out: Path):
+    """Export only the lesson deck, its clean full-page images, and manifest."""
+    out = Path(out)
+    prepared = _prepare(film, offline=True)
+    out.mkdir(parents=True, exist_ok=True)
+    manifest, deck_path = _export_ppt(prepared, film.parent, out)
+    print(deck_path)
+    return manifest, deck_path
 
 
 def render(
@@ -589,7 +617,16 @@ def render(
     kit=False,
     landscape=False,
     ppt=False,
+    ppt_only=False,
 ):
+    if ppt_only:
+        if sheet_only or pilot is not None or kit or landscape or ppt:
+            raise ValueError(
+                "--ppt-only 独立使用，不能与 --sheet、--pilot、--kit、"
+                "--landscape 或 --ppt 同用"
+            )
+        _, deck_path = export_ppt_only(film, out)
+        return deck_path
     if (landscape or ppt) and not kit:
         raise ValueError("--landscape 和 --ppt 是 --kit 的追加交付项，请与 --kit 同用")
     if ppt and (sheet_only or pilot is not None):
@@ -669,7 +706,7 @@ def render(
         )
 
     if kit and ppt:
-        _export_ppt(prepared, film.parent, out)
+        _export_ppt(prepared, film.parent, out, landscape_plan)
 
     if sheet_only:
         return
@@ -730,12 +767,20 @@ def render(
     print(out / "film.mp4")
 
 
-def export_storyboard_bundle(film: Path, out: Path, landscape=False, ppt=False):
+def export_storyboard_bundle(
+    film: Path, out: Path, landscape=False, ppt=False, ppt_only=False
+):
     """Export clean high-resolution storyboards, plus optional PPT assets."""
     from tools import deck
 
+    if ppt_only:
+        if landscape or ppt:
+            raise ValueError("--ppt-only 不能与 --landscape 或 --ppt 同用")
+        manifest, deck_path = export_ppt_only(film, out)
+        return {"presentation_manifest": manifest, "presentation": deck_path}
     prepared = _prepare(film)
     project, cuts = prepared["project"], prepared["cuts"]
+    landscape_plan = None
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
     portrait = deck.export_portrait_storyboard(
@@ -748,6 +793,7 @@ def export_storyboard_bundle(film: Path, out: Path, landscape=False, ppt=False):
     result = {"portrait": portrait}
     if landscape:
         plan = _prepare_landscape(prepared, film.parent)
+        landscape_plan = plan
         result["landscape"] = deck.export_landscape_storyboard(
             cuts,
             project,
@@ -760,7 +806,9 @@ def export_storyboard_bundle(film: Path, out: Path, landscape=False, ppt=False):
             animation_reports=plan["animation_reports"],
         )
     if ppt:
-        manifest, deck_path = _export_ppt(prepared, film.parent, out)
+        manifest, deck_path = _export_ppt(
+            prepared, film.parent, out, landscape_plan
+        )
         result["presentation_manifest"] = manifest
         result["presentation"] = deck_path
     return result
@@ -776,15 +824,26 @@ def render_landscape_preview(film: Path, out: Path, pilot=None):
 
 
 def preview_ppt_bundle(film: Path, out: Path, pilot=None):
-    """Render a fast PPT layout preview using the same clean portrait frames."""
+    """Render a pure-image PPT preview from the same clean source frames."""
     from tools import deck
 
     prepared = _prepare(film, pilot)
     target = Path(out) / "ppt.jpg"
+    plan = None
+    if landscape_engine.native_script(prepared["project"], film.parent) is not None:
+        plan = _prepare_landscape(prepared, film.parent)
+    if plan is not None and plan["mode"] == "native":
+        frame_provider = lambda index, cut: _landscape_still(
+            prepared, plan, film.parent, index, cut
+        )
+    else:
+        frame_provider = lambda index, cut: _portrait_still(
+            prepared, film.parent, index, cut
+        )
     deck.preview_ppt_sheet(
         prepared["cuts"],
         prepared["project"],
-        lambda index, cut: _portrait_still(prepared, film.parent, index, cut),
+        frame_provider,
         target,
     )
     return target
@@ -813,25 +872,38 @@ if __name__ == "__main__":
     cli.add_argument(
         "--ppt",
         action="store_true",
-        help="追加可编辑 16:9 教学 PPT 与高清底图；必须与 --kit 同用",
+        help="追加以纯图分镜铺满页面的教学 PPT 与高清底图；必须与 --kit 同用",
+    )
+    cli.add_argument(
+        "--ppt-only",
+        action="store_true",
+        help="只导出教学 PPT、高清底图与清单；不渲染任何视频，也不需要 FFmpeg",
     )
     args = cli.parse_args()
     if args.pilot is not None and args.pilot < 1:
         cli.error("--pilot 需要正整数秒")
-    if (args.landscape or args.ppt) and not args.kit:
+    if args.ppt_only and (
+        args.sheet or args.pilot is not None or args.kit or args.landscape or args.ppt
+    ):
+        cli.error(
+            "--ppt-only 独立使用，不能与 --sheet、--pilot、--kit、"
+            "--landscape 或 --ppt 同用"
+        )
+    elif (args.landscape or args.ppt) and not args.kit:
         cli.error("--landscape 和 --ppt 是 --kit 的追加交付项，请与 --kit 同用")
-    if not shutil.which("ffmpeg"):
+    if not args.ppt_only and not shutil.which("ffmpeg"):
         cli.error("找不到 ffmpeg，请安装后加入 PATH")
     try:
         folder = args.film.resolve().parent.name + ("-pilot" if args.pilot else "")
         render(
             args.film,
             args.out or Path("build") / folder,
-            args.sheet,
-            args.pilot,
-            args.kit,
-            args.landscape,
-            args.ppt,
+            sheet_only=args.sheet,
+            pilot=args.pilot,
+            kit=args.kit,
+            landscape=args.landscape,
+            ppt=args.ppt,
+            ppt_only=args.ppt_only,
         )
     except (OSError, TypeError, ValueError, RuntimeError, subprocess.SubprocessError) as exc:
         cli.error(str(exc))

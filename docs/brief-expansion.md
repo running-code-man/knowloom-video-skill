@@ -14,15 +14,31 @@
 | :--- | :--- | :--- |
 | 受众 | 大众科普观众，不默认专业基础 | 按年级、年龄或人群调整词汇、句长、比喻和公式密度 |
 | 画幅与帧率 | 9:16，1080×1920，30fps | 例如“16:9 横屏”“30 秒”“60fps” |
-| 节奏 | BPM 100；14–18 镜；75–90 秒 | 用户给出的 BPM、时长或镜数优先 |
+| 节奏 | BPM 100；75–90 秒；分镜数量按内容结构自适应 | 用户给出的 BPM、时长或镜数优先 |
 | 字幕 | 每条不超过 18 字；key 必须是 text 的原文片段 | 用户指定字数或双语等特殊格式优先 |
 | 动效 | 固定舞台、局部知识动画 | 仍须遵守全局动效硬约束 |
 | 画风 | 同一套旁白生成五套当前课题的真实风格试稿，等用户选择 | 点名画风时直接进入该画风流程，不出五套候选 |
 | 配音 | 五套候选共享同一套分句 WAV，不为画风重复合成 | 指定音色或用户提供录音时按用户素材执行 |
-| 交付 | 竖屏成片加高清竖版分镜；不默认导出横屏视频或 PPT | 明确说“同时生成横屏视频”才追加横屏；明确说“同时生成教学 PPT”才追加课件 |
+| 交付 | 竖屏成片加高清竖版分镜；不默认导出横屏视频或 PPT | 明确说“同时生成横屏视频”才追加横屏；明确说“同时生成教学 PPT”才追加课件；明确说“只生成教学 PPT / 不渲染任何视频”则只导出课件 |
 | 事实与安全 | 先研究一手来源，再写清准确表述、常见误解和必要安全提醒 | 用户给出的领域边界优先 |
 
-`delivery` 是追加交付路由，不是画幅偏好。用户只说“9:16、45 秒”时仍只交付竖屏与高清竖版分镜；只有出现生成或交付横屏视频、教学 PPT 的明确意图，才分别把 `landscape_video` 或 `lesson_ppt` 设为 `true`。否定只作用于当前子句，例如“不要横屏，改用竖屏并加 PPT”只启用 PPT。
+`delivery` 是交付路由，不是画幅偏好。用户只说“9:16、45 秒”时仍只交付竖屏与高清竖版分镜；只有出现生成或交付横屏视频、教学 PPT 的明确意图，才分别把 `landscape_video` 或 `lesson_ppt` 设为 `true`。当用户明确表示只要教学 PPT、不渲染任何视频时，`ppt_only` 为 `true`，同时 `lesson_ppt` 为 `true`、`default_vertical` 与 `high_res_storyboard` 为 `false`。否定只作用于当前子句，例如“不要横屏，改用竖屏并加 PPT”只启用 PPT；“只修改 PPT 备注，不要视频”是在改课件，不会被误判成 PPT-only。
+
+分镜数量不设统一的 14–18 镜或固定 16 镜目标。`tools/brief.py` 会按用户原话写入 `shot_plan`：没有明确总镜数时采用自适应模式，由 Agent 根据知识点数量、实验步骤、接线图等需要单独停留的画面和整体节奏决定；用户明确说“20 镜”“分成二十四镜”等总镜数时优先采用该数量。“第03镜”“前3镜”以及“第03、05镜”等对已有镜头的引用或范围，不会被误判为总镜数。完成 `editorial` 扩写后，Agent 把最终计划镜数写入 `shot_plan.target`，后续 `film.json` 按该计划编写。
+
+初始 `shot_plan` 形如：
+
+```json
+{
+  "shot_plan": {
+    "mode": "adaptive",
+    "target": null,
+    "source": "topic-complexity"
+  }
+}
+```
+
+用户明确指定总镜数时，`mode` 为 `explicit`，`target` 为对应数字，`source` 为 `request`。
 
 ## 内部制作简报
 
@@ -42,7 +58,8 @@ python tools/brief.py "给小学三年级做一条电路科普，不指定风格
     "default_vertical": true,
     "high_res_storyboard": true,
     "landscape_video": false,
-    "lesson_ppt": false
+    "lesson_ppt": false,
+    "ppt_only": false
   }
 }
 ```
@@ -55,8 +72,9 @@ python tools/brief.py "给小学三年级做一条电路科普，不指定风格
 | 同时生成横屏视频 | `landscape_video: true` | `snapcut.py <film.json> --kit --landscape` |
 | 同时生成教学 PPT | `lesson_ppt: true` | `snapcut.py <film.json> --kit --ppt` |
 | 横屏和 PPT 都要 | 两者均为 `true` | `snapcut.py <film.json> --kit --landscape --ppt` |
+| 只生成教学 PPT，不渲染任何视频 | `lesson_ppt: true`、`ppt_only: true`、`default_vertical: false`、`high_res_storyboard: false` | `snapcut.py <film.json> --ppt-only` |
 
-工具记录的是自然语言初判，执行前仍以用户最终、最新的明确要求为准。横屏视频、横屏高清分镜、PPT 与默认竖屏共用同一套 WAV 和时间轴，不为追加交付重新配音。
+工具记录的是自然语言初判，执行前仍以用户最终、最新的明确要求为准。横屏视频、横屏高清分镜、PPT 与默认竖屏共用同一套 WAV 和时间轴，不为追加交付重新配音。`--ppt-only` 是独立入口，不与 `--kit`、`--landscape`、`--ppt`、`--sheet`、`--pilot` 混用；它不调用 FFmpeg，不生成任何视频或成片附件。
 
 Agent 必须基于选题自行研究和扩写以下字段，再把 `status` 改为 `ready`：
 
@@ -69,6 +87,10 @@ Agent 必须基于选题自行研究和扩写以下字段，再把 `status` 改�
 - `editorial.safety`：实验、身体、自然或设备相关的必要提醒；没有风险时保持空列表，不硬凑。
 - `editorial.local_teaching_actions`：把抽象关系变成可见的局部动作，如路径通断、数量变化、状态切换、分流汇合或正误对照。
 - `editorial.sources`：至少一条可核查的一手或权威来源；文学、历史等题材记录原文或可靠版本，不把创作比喻写成事实。
+
+分镜数量由内容结构决定：先看必须讲清的知识点、实验是否包含接线图和分步操作、哪些关系需要对照或停留，再确定镜头数。不要为了贴近某个常用数字而合并必要步骤，也不要为了凑镜数拆散同一动作。
+
+这份 `editorial` 不只用于写分镜。生成教学 PPT 时，引擎会按当前镜的 `text`、`key`、`say` 与 `scene`，从上述字段中筛选相关条目写进演讲者备注，作为教师可继续展开的知识普及资料；用户要求追加 PPT 时，应保留并更新这个文件，不要把已完成的拓展知识删成空列表。
 
 扩写由 Agent 完成，不要求用户预先写出这些字段。缺少信息时先从主题和受众合理推断；只有选题本身或成品用途无法判断时，才问一个最小澄清问题。无法确认的具体数字、引文或事实应查证，不能补成看似精确的猜测。
 
@@ -97,5 +119,5 @@ Agent 必须基于选题自行研究和扩写以下字段，再把 `status` 改�
 2. 先定稿 `say`、`text`、`key` 和一套分句旁白，再按 `style.mode` 路由。
 3. `five-style-trial`：先运行 `tools/style_trial.py <film.json> --prepare`，由 Agent 为各候选完成当前课题的真实画面，或用 `--source` 复用同课题已完成项目；再运行试选工具，展示五套真实分镜总览并等用户选择。选中后直接提升该候选的真实画面，不再替换占位图；五套候选始终共用原 WAV。
 4. `explicit`：直接按指定画风建工程并运行 `--sheet`；画风差异不改变固定舞台原则。
-5. 完整成片默认用 `--kit` 交付竖屏和高清竖版分镜；只有 `delivery.landscape_video` 经用户确认或最终指令明确为真时才追加 `--landscape`，只有 `delivery.lesson_ppt` 明确为真时才追加 `--ppt`。规则与目录见 [高清分镜、16:9 横屏与教学 PPT](landscape-ppt.md)。
+5. 完整成片默认用 `--kit` 交付竖屏和高清竖版分镜；只有 `delivery.landscape_video` 经用户确认或最终指令明确为真时才追加 `--landscape`，只有 `delivery.lesson_ppt` 明确为真时才追加 `--ppt`。若 `delivery.ppt_only` 为真，则改用独立的 `--ppt-only`，只交付 `lesson.pptx`、高清底图、拼图和清单，不渲染任何视频。规则与目录见 [高清分镜、16:9 横屏与教学 PPT](landscape-ppt.md)。
 6. 用户只需在关键选择处回答，例如确认分镜、挑一个试稿编号、提供或确认最终配音。内部扩写全文留在项目 `brief.json`，向用户汇报时只给简短结论和真正需要决定的事项，不把长提示词或整份 JSON 倾倒给用户。

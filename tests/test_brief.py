@@ -10,6 +10,7 @@ from engine.brief import (
     build_brief,
     infer_audience,
     infer_delivery,
+    infer_shot_plan,
     infer_style,
 )
 from tools.brief import write_brief
@@ -35,6 +36,11 @@ class BriefExpansion(unittest.TestCase):
         self.assertEqual(brief["format"]["width"], 1080)
         self.assertEqual(brief["format"]["height"], 1920)
         self.assertEqual(brief["format"]["fps"], 30)
+        self.assertNotIn("shots", brief["format"])
+        self.assertEqual(
+            brief["shot_plan"],
+            {"mode": "adaptive", "target": None, "source": "topic-complexity"},
+        )
         self.assertTrue(brief["narration"]["shared_across_styles"])
         self.assertEqual(brief["gates"][1], "style-trials")
         self.assertEqual(brief["editorial"]["accuracy_rules"], [])
@@ -72,6 +78,7 @@ class BriefExpansion(unittest.TestCase):
                 "high_res_storyboard": True,
                 "landscape_video": False,
                 "lesson_ppt": False,
+                "ppt_only": False,
             },
         )
         additions = infer_delivery("同时生成横屏视频和教学PPT")
@@ -79,6 +86,31 @@ class BriefExpansion(unittest.TestCase):
         self.assertTrue(additions["lesson_ppt"])
         self.assertTrue(additions["default_vertical"])
         self.assertTrue(additions["high_res_storyboard"])
+        self.assertFalse(additions["ppt_only"])
+
+    def test_ppt_only_requests_skip_all_video_delivery(self):
+        cases = {
+            "只想生成宽屏版教学PPT，不渲染任何视频": True,
+            "只生成PPT，不要视频": True,
+            "只生成PPT不要视频": True,
+            "生成16:9教学PPT，不要视频": True,
+            "只生成横屏版教学PPT，不要视频": True,
+            "单独生成一份教学PPT": True,
+            "教学PPT即可，不要视频": True,
+            "生成教学PPT和视频": False,
+            "同时生成横屏视频和教学PPT": False,
+            "只修改PPT备注，不要视频": False,
+            "只要横屏和教学PPT": False,
+        }
+        for request, expected in cases.items():
+            with self.subTest(request=request):
+                result = infer_delivery(request)
+                self.assertEqual(result["ppt_only"], expected)
+                if expected:
+                    self.assertTrue(result["lesson_ppt"])
+                    self.assertFalse(result["landscape_video"])
+                    self.assertFalse(result["default_vertical"])
+                    self.assertFalse(result["high_res_storyboard"])
 
     def test_delivery_negation_does_not_leak_across_clauses(self):
         cases = {
@@ -104,6 +136,26 @@ class BriefExpansion(unittest.TestCase):
         self.assertEqual(infer_audience("给幼儿园大班讲刷牙")["label"], "学龄前儿童")
         self.assertEqual(infer_audience("给初二学生讲浮力")["label"], "初中生")
         self.assertEqual(infer_audience("给成人讲睡眠")["label"], "大众科普观众")
+
+    def test_shot_plan_is_adaptive_or_follows_an_explicit_total(self):
+        cases = {
+            "给三年级讲舵机和Arduino实验": (None, "adaptive"),
+            "请分成20镜": (20, "explicit"),
+            "把内容安排成二十四镜": (24, "explicit"),
+            "不要16镜，改成28个镜头": (28, "explicit"),
+            "不是16镜，还是18镜更合适": (18, "explicit"),
+            "只调整第03镜的接线图": (None, "adaptive"),
+            "把前3镜的接线图改清楚": (None, "adaptive"),
+            "重做第03、05镜的接线图": (None, "adaptive"),
+            "第3到5镜需要重新配音": (None, "adaptive"),
+            "最后2镜压缩一下": (None, "adaptive"),
+            "一共安排20个镜头": (20, "explicit"),
+        }
+        for request, (target, mode) in cases.items():
+            with self.subTest(request=request):
+                plan = infer_shot_plan(request)
+                self.assertEqual(plan["mode"], mode)
+                self.assertEqual(plan["target"], target)
 
     def test_title_is_taken_from_request_or_override(self):
         self.assertEqual(build_brief("给三年级讲《电路基础知识初探》")["title"], "电路基础知识初探")
